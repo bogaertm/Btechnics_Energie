@@ -77,7 +77,6 @@ async def ws_peaks(hass, connection, msg):
     connection.send_result(msg["id"], await en.peaks(msg.get("meters")))
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/tariff/set", vol.Required("from"): DATE,
                                   vol.Required("price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=5))})
 @websocket_api.async_response
@@ -94,7 +93,6 @@ async def ws_tariff_set(hass, connection, msg):
     connection.send_result(msg["id"], {"tariffs": en.tariff_items})
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/tariff/delete", vol.Required("from"): DATE})
 @websocket_api.async_response
 async def ws_tariff_delete(hass, connection, msg):
@@ -108,7 +106,7 @@ async def ws_tariff_delete(hass, connection, msg):
     connection.send_result(msg["id"], {"tariffs": en.tariff_items})
 
 
-# ---------- evenementen (enkel beheerders: bevat namen en contactgegevens van organisatoren) ----------
+# ---------- evenementen (sinds v0.4.0 voor elke aangemelde gebruiker, keuze Matthias 02/11/2026) ----------
 EVENT = {
     vol.Required("name"): vol.All(str, vol.Length(min=1, max=200)),
     vol.Optional("organizer", default=""): vol.All(str, vol.Length(max=200)),
@@ -141,7 +139,6 @@ def _event_times(hass, data):
     return out
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/events"})
 @websocket_api.async_response
 async def ws_events(hass, connection, msg):
@@ -159,7 +156,6 @@ async def ws_events(hass, connection, msg):
     connection.send_result(msg["id"], {"events": items, "meters": en._meta(), "tariffs": en.tariff_items})
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/event/save", vol.Optional("event_id"): str, **EVENT})
 @websocket_api.async_response
 async def ws_event_save(hass, connection, msg):
@@ -185,7 +181,6 @@ async def ws_event_save(hass, connection, msg):
     connection.send_result(msg["id"], {"event": ev})
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/event/delete", vol.Required("event_id"): str})
 @websocket_api.async_response
 async def ws_event_delete(hass, connection, msg):
@@ -196,7 +191,6 @@ async def ws_event_delete(hass, connection, msg):
     connection.send_result(msg["id"], {})
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/event/report", vol.Optional("event_id"): str,
                                   vol.Optional("draft"): dict})
 @websocket_api.async_response

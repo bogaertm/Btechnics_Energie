@@ -120,7 +120,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 class EventPdfView(HomeAssistantView):
-    """PDF-afrekening van een evenement, enkel voor beheerders (de kaart gebruikt een ondertekend pad)."""
+    """PDF-afrekening van een evenement, voor elke aangemelde gebruiker (de kaart gebruikt een ondertekend pad)."""
 
     url = "/api/btechnics_energie/evenement/{event_id}/pdf"
     name = "api:btechnics_energie:evenement_pdf"
@@ -132,8 +132,8 @@ class EventPdfView(HomeAssistantView):
         from .pdf import build_pdf
 
         user = request.get("hass_user")
-        if user is None or not user.is_admin:
-            return web.Response(status=403, text="Enkel voor beheerders")
+        if user is None or not user.is_active:
+            return web.Response(status=403, text="Niet aangemeld")
         hass = request.app[KEY_HASS]
         en = hass.data.get(DOMAIN)
         ev = en.events.get(event_id) if en else None

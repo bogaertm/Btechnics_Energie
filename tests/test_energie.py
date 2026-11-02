@@ -95,8 +95,10 @@ async def test_tarief_historiek_en_rechten(hass, setup, hass_ws_client, hass_rea
     prices = [d["price"] for d in r["result"]["days"]]
     assert prices == [0.36, 0.30]
     ro = await hass_ws_client(hass, hass_read_only_access_token)
-    await ro.send_json_auto_id({"type": f"{DOMAIN}/tariff/set", "from": d1, "price": 1})
-    assert not (await ro.receive_json())["success"]
+    await ro.send_json_auto_id({"type": f"{DOMAIN}/tariff/set", "from": d1, "price": 0.30})
+    assert (await ro.receive_json())["success"]          # sinds v0.4.0 mag elke gebruiker tarieven aanpassen
+    await ro.send_json_auto_id({"type": f"{DOMAIN}/errors"})
+    assert not (await ro.receive_json())["success"]      # foutenlog blijft enkel voor beheerders
     await ro.send_json_auto_id({"type": f"{DOMAIN}/days", "start": d1, "end": d1})
     assert (await ro.receive_json())["success"]          # lezen mag voor iedereen
     r = await ws(type=f"{DOMAIN}/tariff/delete", **{"from": d1})
@@ -166,7 +168,7 @@ async def test_meters_apart(hass, setup):
     assert [m["id"] for m in r["result"]["meters"]] == ["achterbouw"] and len(r["result"]["all_meters"]) == 2
 
 
-async def test_evenement_rapport_en_pdf(hass, setup, hass_client, hass_read_only_access_token, hass_ws_client):
+async def test_evenement_rapport_en_pdf(hass, setup, hass_client, hass_client_no_auth, hass_read_only_access_token, hass_ws_client):
     from homeassistant.setup import async_setup_component
     ws = setup["ws"]
     en = hass.data[DOMAIN]
@@ -198,17 +200,22 @@ async def test_evenement_rapport_en_pdf(hass, setup, hass_client, hass_read_only
     # einde voor begin: geweigerd
     r = await ws(type=f"{DOMAIN}/event/save", **{**draft, "end": f"{d.isoformat()}T18:00"})
     assert not r["success"]
-    # PDF: beheerder wel, gewone gebruiker niet
+    # PDF en evenementen: sinds v0.4.0 voor elke aangemelde gebruiker
     assert await async_setup_component(hass, "http", {})
     client = await hass_client()
     resp = await client.get(f"/api/btechnics_energie/evenement/{eid}/pdf")
     body = await resp.read()
     assert resp.status == 200 and body.startswith(b"%PDF") and resp.headers["Content-Type"] == "application/pdf"
     ro = await hass_client(hass_read_only_access_token)
-    assert (await ro.get(f"/api/btechnics_energie/evenement/{eid}/pdf")).status == 403
+    resp = await ro.get(f"/api/btechnics_energie/evenement/{eid}/pdf")
+    assert resp.status == 200 and (await resp.read()).startswith(b"%PDF")
+    anon = await hass_client_no_auth()
+    assert (await anon.get(f"/api/btechnics_energie/evenement/{eid}/pdf")).status == 401
     rows = await hass_ws_client(hass, hass_read_only_access_token)
     await rows.send_json_auto_id({"type": f"{DOMAIN}/events"})
-    assert not (await rows.receive_json())["success"]
+    assert len((await rows.receive_json())["result"]["events"]) == 1
+    await rows.send_json_auto_id({"type": f"{DOMAIN}/event/save", "event_id": eid, **draft, "note": "door gebruiker"})
+    assert (await rows.receive_json())["success"]
     r = await ws(type=f"{DOMAIN}/event/delete", event_id=eid)
     assert r["success"] and (await ws(type=f"{DOMAIN}/events"))["result"]["events"] == []
     r = await ws(type=f"{DOMAIN}/event/save", **draft)            # nummer van het verwijderde evenement opnieuw

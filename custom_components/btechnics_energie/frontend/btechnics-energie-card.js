@@ -410,7 +410,7 @@ const HELP_DOC = {
     { title: "Periode", sub: "Per dag, week of maand, met CSV", html: hpTable([["Periode", "Deze maand, Vorige maand, Laatste 30 dagen, Dit jaar, Vorig jaar, Eigen periode"], ["Groeperen", "Per dag, week of maand"], ["Dag opzoeken", "Kies een datum en je gaat naar Dag"], ["Tabel", "Verbruik per meter, totaal, tarief (\"meerdere\" = tarief veranderde), kost, kwartierpiek"]]) },
     { title: "Pieken", sub: "Maandpiek en facturatiepiek", html: `<p>De maandpiek is het hoogste gemiddelde vermogen over een kwartier in die maand. Fluvius rekent minstens 2,5 kW per maand en neemt het gemiddelde van de voorbije 12 maanden. Met Alle meters zie je de piek van de aansluiting. Een kwartier direct na een onderbreking van de gegevens telt niet mee: dat bevat het verbruik van de hele onderbreking.</p>` },
     { title: "Evenementen", sub: "Lijst, berekening en PDF", html: hpTable([["Lijst", "Referentie, naam, organisator, periode, meters, verbruik, bedrag; zoeken; PDF en Verwijderen per evenement"], ["Verbruik", "Som van de kwartieren tussen begin en einde, afgerond op het kwartier"], ["Meterstanden", "Stand bij begin en einde (som van de drie fasen)"], ["Ontbrekend kwartier", "Geschat uit het uurverbruik en zo vermeld"], ["PDF", "Op naam van TrefpuntFestival vzw, met meterstanden, bedrag, opmerking en twee vakken voor handtekening"]]) },
-    { title: "Tarieven", sub: "Prijs per kWh met historiek", html: `<p>Een tarief geldt vanaf 00u00 op die datum tot het volgende. Een verkeerd tarief verwijder je met Verwijderen; het laatste kan niet weg. Enkel beheerders kunnen tarieven en evenementen aanpassen.</p>` },
+    { title: "Tarieven", sub: "Prijs per kWh met historiek", html: `<p>Een tarief geldt vanaf 00u00 op die datum tot het volgende. Een verkeerd tarief verwijder je met Verwijderen; het laatste kan niet weg. Iedereen met een account kan tarieven en evenementen aanpassen.</p>` },
     { title: "Hoe er gemeten wordt", sub: "Bronnen en beperkingen", html: hpTable([["Meters", "Twee Shelly-energiemeters met drie fasen"], ["Uur, dag, maand", "Statistieken van Home Assistant, vanaf 15 sep 2026"], ["Kwartieren", "Elke 5 minuten overgenomen met de meterstand, vanaf 16 sep 2026"], ["Nauwkeurigheid", "kWh klopt; een kwartierpiek kan wat afwijken van de meter van Fluvius"]]) },
   ],
   terms: [
@@ -471,6 +471,8 @@ class BtechnicsEnergieCard extends HTMLElement {
     return SERIES[dark ? "dark" : "light"];
   }
   get _isAdmin() { return !!(this._hass && this._hass.user && this._hass.user.is_admin); }
+  // evenementen en tarieven: elke aangemelde gebruiker (sinds v0.4.0); foutenlog blijft enkel voor beheerders
+  get _canEdit() { return !!(this._hass && this._hass.user); }
   _ws(msg) { return this._hass.callWS(msg); }
   _today() { return this._fmt.isoOf(Date.now() / 1000); }
 
@@ -903,7 +905,7 @@ class BtechnicsEnergieCard extends HTMLElement {
   /* ---------------- evenementen ---------------- */
   async _eventsView(seq) {
     const body = this.shadowRoot.getElementById("body");
-    if (!this._isAdmin) { body.innerHTML = `<div class="note">Evenementen zijn enkel zichtbaar voor beheerders.</div>`; return; }
+    if (!this._canEdit) { body.innerHTML = `<div class="note">Meld je aan om evenementen te zien.</div>`; return; }
     if (this._evOpen) return this._eventForm(seq);
     const res = await this._ws({ type: `${DOMAIN}/events` });
     if (seq !== this._seq) return;
@@ -1105,7 +1107,7 @@ class BtechnicsEnergieCard extends HTMLElement {
     if (seq !== this._seq) return;
     const items = (res.tariffs || []).slice().sort((a, b) => (a.from < b.from ? 1 : -1));
     const body = this.shadowRoot.getElementById("body");
-    const admin = this._isAdmin;
+    const admin = this._canEdit;
     const cur = items.find((i) => i.from <= this._today()) || items[items.length - 1];
     body.innerHTML = `
       <div class="kpis"><div class="kpi"><div class="l">Tarief vandaag</div><div class="v">${cur ? `${EUR4.format(cur.price)}` : "-"}</div><div class="l">per kWh, all-in</div></div></div>
@@ -1116,7 +1118,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       ${admin ? `<div class="panel"><div class="row"><b>Nieuw tarief</b></div>
         <div class="row"><label>Geldt vanaf <input type="date" id="tfrom" value="${this._today()}"></label>
           <label>Prijs per kWh (EUR) <input type="number" id="tprice" step="0.0001" min="0" max="5" inputmode="decimal" placeholder="0,3600" style="width:140px"></label>
-          <button class="btn primary" id="tsave">Opslaan</button></div><div id="tmsg" class="msg"></div></div>` : `<div class="note">Enkel beheerders kunnen tarieven aanpassen.</div>`}
+          <button class="btn primary" id="tsave">Opslaan</button></div><div id="tmsg" class="msg"></div></div>` : `<div class="note">Meld je aan om tarieven aan te passen.</div>`}
       <div class="note">Vul de all-in prijs per kWh in zoals op de factuur (energie, nettarieven en heffingen per kWh, inclusief btw). Een tarief geldt vanaf 00u00 op die datum tot het volgende.
         Dagen worden altijd gerekend tegen het tarief dat toen gold, ook na een wijziging. Het capaciteitstarief (per kW maandpiek) zit hier niet in; zie Pieken.</div>`;
     if (admin) {
@@ -1138,7 +1140,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.3.5";
+const CARD_VERSION = "0.4.0";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
