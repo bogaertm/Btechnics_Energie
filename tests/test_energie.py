@@ -304,3 +304,48 @@ def test_kwartier_na_gat_gemarkeerd():
     rows = {"v": [(0, 1), (300, 1), (600, 1), (1800, 5), (2100, 1), (2400, 1), (2700, 1), (3000, 1), (3300, 1)]}
     g = gap_quarters(rows, [0, 1800, 2700], 300)
     assert g == {0: None, 1800: 1, 2700: 0}
+
+
+async def test_bevroren_stand_in_dagen_pieken_en_evenement(hass, setup, monkeypatch):
+    """v0.4.1: Shelly Cloud gaf uren dezelfde stand; geen valse piek, dagen en afrekening juist verdeeld."""
+    ws, en = setup["ws"], hass.data[DOMAIN]
+    d = dt_util.now().date() - timedelta(days=2)
+    s = int(dt_util.start_of_local_day(d).timestamp())
+    # echt verbruik: voorbouw 1 en achterbouw 0,5 kWh per kwartier; bevroren van 20u00 tot 02u00, inhaal om 02u00
+    a, b = s + 20 * 3600, s + 26 * 3600
+    q = {}
+    for ts in range(s - 86400, s + 2 * 86400, 900):
+        f = 0 if a <= ts < b else (25 if ts == b else 1)
+        q[ts] = {"voorbouw": 1.0 * f, "achterbouw": 0.5 * f}
+    now = int(dt_util.utcnow().timestamp())
+    en.db.upsert({ts: v for ts, v in q.items() if ts + 900 <= now},
+                 {ts: {"voorbouw": 100.0, "achterbouw": 50.0} for ts in q if ts + 900 <= now})
+    per, ents = en._energy_ids(), {}
+    hours = {m: {} for m in METERS}
+    for ts, v in q.items():
+        for m in METERS:
+            hours[m][ts - ts % 3600] = hours[m].get(ts - ts % 3600, 0) + v[m]
+    for m in METERS:
+        for i, e in enumerate(per[m]):
+            ents[e] = {h: v * (0.5 if i == 0 else 0.25) for h, v in hours[m].items()}
+
+    async def fake(start, end, period, with_state=False):
+        cut = lambda x: {t: v for t, v in x.items() if start.timestamp() <= t < end.timestamp()}
+        r = ({m: cut(v) for m, v in hours.items()}, {e: cut(v) for e, v in ents.items()})
+        return (*r, {m: {} for m in METERS}) if with_state else r
+    monkeypatch.setattr(en, "_energy", fake)
+    r = (await ws(type=f"{DOMAIN}/days", start=d.isoformat(), end=(d + timedelta(days=1)).isoformat()))["result"]["days"]
+    assert [x["total"] for x in r] == [144.0, 144.0] and all(x["estimated"] for x in r)
+    assert r[0]["peak"]["kw"] == 6.0 and r[1]["peak"]["kw"] == 6.0
+    r = (await ws(type=f"{DOMAIN}/peaks"))["result"]
+    assert max(m["kw"] for m in r["months"]) == 6.0 and r["billing_peak"] == 6.0
+    day = (await ws(type=f"{DOMAIN}/day", date=d.isoformat()))["result"]
+    assert day["phases"]["voorbouw"]["1"]["kwh"] == pytest.approx(48.0) and len(day["quarters"]) == 96
+    assert all(x["gap"] for x in day["quarters"] if x["ts"] >= a) and not any(x.get("gap") for x in day["quarters"] if x["ts"] < a)
+    # evenement van 18u tot 23u: eindigt in de bevroren periode; van 23u tot 04u: begint erin
+    for van, tot, n in ((d, 18, 20), (d, 23, 20)):
+        begin = dt_util.as_local(dt_util.utc_from_timestamp(s + tot * 3600)).strftime("%Y-%m-%dT%H:%M")
+        einde = dt_util.as_local(dt_util.utc_from_timestamp(s + (tot + 5) * 3600)).strftime("%Y-%m-%dT%H:%M")
+        rep = (await ws(type=f"{DOMAIN}/event/report", draft={"name": "x", "start": begin, "end": einde, "meters": ["voorbouw"]}))["result"]
+        assert rep["total"] == pytest.approx(n * 1.0) and rep["estimated_hours"] and rep["peak"]["kw"] == 4.0
+        assert (rep["meters"][0]["end"] is None) == (tot == 18) and (rep["meters"][0]["begin"] is None) == (tot == 23)

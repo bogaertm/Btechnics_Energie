@@ -9,7 +9,7 @@
  */
 // geschatte uren: een meter was even onbereikbaar; het inhaalverbruik is gelijk verdeeld over die uren
 const EST_MARK = ' <span class="muted" title="Geschat: de meter was onbereikbaar, het verbruik van die periode is gelijk verdeeld">*</span>';
-const EST_NOTE = "* Geschat: de meter was even onbereikbaar. Het verbruik van die periode (de meterstand liep gewoon door) is gelijk verdeeld over de ontbrekende uren; het totaal klopt.";
+const EST_NOTE = "* Geschat: de meter was even onbereikbaar of gaf een stilstaande meterstand. Het verbruik van die periode (de meterstand liep gewoon door) is gelijk verdeeld over de ontbrekende uren; het totaal klopt.";
 const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const MONTHS_LONG = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 const DAYS = ["Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"];
@@ -409,7 +409,7 @@ const HELP_DOC = {
     { title: "Dag", sub: "Per uur, kwartier en fase", html: hpTable([["Tegels", "Verbruik, kost, per meter, kwartierpiek, gemiddeld vermogen"], ["Grafiek", "Per uur (kWh) of per kwartier (kW); per kwartier vanaf 16 sep 2026"], ["Per fase", "Vermogen, stroom of spanning per fase; laatste 10 dagen per 5 minuten, daarvoor per uur"], ["Per uur", "Tabel met verbruik per meter en kost"], ["CSV", "Per uur of per kwartier"]]) },
     { title: "Periode", sub: "Per dag, week of maand, met CSV", html: hpTable([["Periode", "Deze maand, Vorige maand, Laatste 30 dagen, Dit jaar, Vorig jaar, Eigen periode"], ["Groeperen", "Per dag, week of maand"], ["Dag opzoeken", "Kies een datum en je gaat naar Dag"], ["Tabel", "Verbruik per meter, totaal, tarief (\"meerdere\" = tarief veranderde), kost, kwartierpiek"]]) },
     { title: "Pieken", sub: "Maandpiek en facturatiepiek", html: `<p>De maandpiek is het hoogste gemiddelde vermogen over een kwartier in die maand. Fluvius rekent minstens 2,5 kW per maand en neemt het gemiddelde van de voorbije 12 maanden. Met Alle meters zie je de piek van de aansluiting. Een kwartier direct na een onderbreking van de gegevens telt niet mee: dat bevat het verbruik van de hele onderbreking.</p>` },
-    { title: "Evenementen", sub: "Lijst, berekening en PDF", html: hpTable([["Lijst", "Referentie, naam, organisator, periode, meters, verbruik, bedrag; zoeken; PDF en Verwijderen per evenement"], ["Verbruik", "Som van de kwartieren tussen begin en einde, afgerond op het kwartier"], ["Meterstanden", "Stand bij begin en einde (som van de drie fasen)"], ["Ontbrekend kwartier", "Geschat uit het uurverbruik en zo vermeld"], ["PDF", "Op naam van TrefpuntFestival vzw, met meterstanden, bedrag, opmerking en twee vakken voor handtekening"]]) },
+    { title: "Evenementen", sub: "Lijst, berekening en PDF", html: hpTable([["Lijst", "Referentie, naam, organisator, periode, meters, verbruik, bedrag; zoeken; PDF en Verwijderen per evenement"], ["Verbruik", "Som van de kwartieren tussen begin en einde, afgerond op het kwartier"], ["Meterstanden", "Stand bij begin en einde (som van de drie fasen)"], ["Ontbrekend kwartier", "Geschat uit de meterstanden voor en na de onderbreking, en zo vermeld"], ["PDF", "Op naam van TrefpuntFestival vzw, met meterstanden, bedrag, opmerking en twee vakken voor handtekening"]]) },
     { title: "Tarieven", sub: "Prijs per kWh met historiek", html: `<p>Een tarief geldt vanaf 00u00 op die datum tot het volgende. Een verkeerd tarief verwijder je met Verwijderen; het laatste kan niet weg. Iedereen met een account kan tarieven en evenementen aanpassen.</p>` },
     { title: "Hoe er gemeten wordt", sub: "Bronnen en beperkingen", html: hpTable([["Meters", "Twee Shelly-energiemeters met drie fasen"], ["Uur, dag, maand", "Statistieken van Home Assistant, vanaf 15 sep 2026"], ["Kwartieren", "Elke 5 minuten overgenomen met de meterstand, vanaf 16 sep 2026"], ["Nauwkeurigheid", "kWh klopt; een kwartierpiek kan wat afwijken van de meter van Fluvius"]]) },
   ],
@@ -1080,7 +1080,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       <h3>Verloop per ${r.resolution}</h3>${this._legend(meters)}<div class="chart" id="evchart"></div>
       <div class="note">${r.ongoing ? `<b>Het evenement loopt nog:</b> gemeten tot ${f.dateTime(r.to)}. ` : ""}${r.resolution === "kwartier" ? "Som van de kwartierwaarden tussen begin en einde, afgerond op het volle kwartier."
         : "Voor deze periode zijn er geen kwartierwaarden; het verbruik is per uur opgeteld, begin en einde afgerond op het volle uur."}
-        ${(r.estimated_hours || []).length ? ` Voor ${r.estimated_hours.length} uur ontbraken kwartierwaarden (Home Assistant stond uit); die kwartieren zijn geschat uit het uurverbruik.` : ""}
+        ${(r.estimated_hours || []).length ? ` Voor ${r.estimated_hours.length} uur ontbraken meetwaarden of stond de meterstand stil; dat verbruik is geschat uit de meterstanden voor en na de onderbreking.` : ""}
         ${(r.missing_hours || []).length ? ` <b>Voor ${r.missing_hours.length} uur zijn er geen meetgegevens;</b> dat verbruik ontbreekt.` : ""}
         ${r.not_started ? " <b>Het evenement is nog niet begonnen.</b>" : ""}
         De meterstanden zijn de stand van de meter (som van de drie fasen) op dat moment.</div>`;
@@ -1089,7 +1089,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       labels: r.series.map((x) => f.time(x.ts)), unit: quarter ? "kW" : "kWh", every: quarter ? 4 : 1,
       series: meters.map((m) => ({ name: m.name, color: c[this._meterIndex(m.id) % c.length], values: r.series.map((x) => (x.meters[m.id] || 0) * (quarter ? 4 : 1)) })),
       tip: (i) => { const x = r.series[i]; const sum = Object.values(x.meters).reduce((a, b) => a + b, 0);
-        return `<b>${f.dateTime(x.ts)} tot ${f.time(x.ts + r.step)}</b><br>${kwh(sum, 3)}${quarter ? `, gemiddeld ${kw(sum * 4)}` : ""}${x.estimated ? " (uit uurwaarde)" : ""}<br>${this._meterSplit(meters, x.meters, (v) => kwh(v, 3))}`; },
+        return `<b>${f.dateTime(x.ts)} tot ${f.time(x.ts + r.step)}</b><br>${kwh(sum, 3)}${quarter ? `, gemiddeld ${kw(sum * 4)}` : ""}${x.estimated ? " (geschat)" : ""}<br>${this._meterSplit(meters, x.meters, (v) => kwh(v, 3))}`; },
     });
   }
 
@@ -1140,7 +1140,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.

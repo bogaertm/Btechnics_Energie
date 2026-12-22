@@ -187,8 +187,8 @@ def build_pdf(report: dict, local, created: datetime) -> bytes:
               "Gemeten met de energiemeters van TrefpuntFestival vzw, per uur (voor deze periode zijn geen kwartierwaarden "
               "beschikbaar); begin en einde zijn afgerond op het volle uur.")
     if report.get("estimated_hours"):
-        method += (f" Voor {len(report['estimated_hours'])} uur ontbraken kwartierwaarden; die kwartieren zijn geschat "
-                   "uit het uurverbruik.")
+        method += (f" Voor {len(report['estimated_hours'])} uur ontbraken meetwaarden of stond de meterstand stil; dat verbruik "
+                   "is geschat uit de meterstanden voor en na de onderbreking.")
     if report.get("missing_hours"):
         method += f" Voor {len(report['missing_hours'])} uur zijn er geen meetgegevens; dat verbruik ontbreekt in dit overzicht."
     if report.get("not_started"):

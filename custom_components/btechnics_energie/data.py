@@ -15,7 +15,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .calc import Tariffs, billing_peak, gap_quarters, month_peaks, quarter_bounds, quarters_from_5min, spread_gaps
+from .calc import (Tariffs, billing_peak, frozen_quarters, gap_quarters, month_peaks, quarter_bounds, quarters_from_5min,
+                   repair)
 from .const import STORE_KEY, STORE_VERSION
 from .events import EventStore
 from .meters import device_name, meter_entities
@@ -155,31 +156,49 @@ class Energy:
             return meters, by_ent, states
         return meters, by_ent
 
-    async def _hourly(self, start: datetime, end: datetime):
-        """Uurverbruik per meter en per fase, met opgevulde onderbrekingen (zie calc.spread_gaps).
-        Haalt ook uren voor en na de periode op, zodat een gat aan de rand juist verdeeld wordt.
-        Geeft ({meter: {ts: kWh}}, {entity: {ts: kWh}}, {ts geschat})."""
+    def _suspects(self, start: int, end: int) -> tuple:
+        """Kwartieren uit de databank, met de bevroren kwartieren per meter en de kwartieren die inhaalverbruik
+        bevatten (na een gat of na een bevroren meterstand). Draait in de executor."""
+        quarters = self.db.between(start, end)
+        frozen, catch_up = frozen_quarters(quarters, [m["id"] for m in self.meters])
+        return quarters, frozen, catch_up | self.db.gaps(start, end)
+
+    async def _repaired(self, start: datetime, end: datetime) -> dict:
+        """Uren en kwartieren met herstelde onderbrekingen (zie calc.repair), start <= ts < end.
+
+        Haalt ook een week voor en na de periode op, zodat een onderbreking aan de rand juist verdeeld wordt.
+        hours {meter: {ts: kWh}}, ents {entity: {ts: kWh}}, hours_est {ts}, quarters {ts: {meter: kWh}},
+        quarters_est {ts}, measured {ts} (kwartier staat in de databank), frozen {meter: {ts}}."""
         now = dt_util.utcnow()
-        fs = start - timedelta(days=2)
-        fe = min(end + timedelta(days=7, hours=1), now + timedelta(hours=1))
-        if fe <= start:
-            fe = end
-        _, by_ent = await self._energy(fs, max(fe, end), "hour")
-        s_ts, e_ts = start.timestamp(), end.timestamp()
-        est_all = set()
-        ents = {}
-        for e, ser in by_ent.items():
-            full, est = spread_gaps(ser)
-            ents[e] = {ts: v for ts, v in full.items() if s_ts <= ts < e_ts}
-            est_all |= {ts for ts in est if s_ts <= ts < e_ts}
-        meters = {}
-        for mid, ids in self._energy_ids().items():
-            acc = {}
-            for e in ids:
-                for ts, v in ents.get(e, {}).items():
-                    acc[ts] = acc.get(ts, 0.0) + v
-            meters[mid] = acc
-        return meters, ents, est_all
+        fs = start - timedelta(days=8)
+        fe = max(end, min(end + timedelta(days=8), now + timedelta(hours=1)))
+        meters, by_ent = await self._energy(fs, fe, "hour")
+        s_ts, e_ts = int(start.timestamp()), int(end.timestamp())
+        per_meter = self._energy_ids()
+
+        def _calc():
+            quarters, frozen, suspect = self._suspects(int(fs.timestamp()), int(fe.timestamp()))
+            out = {"hours": {}, "ents": {}, "hours_est": set(), "quarters": {}, "quarters_est": set(),
+                   "measured": {ts for ts in quarters if s_ts <= ts < e_ts}, "suspect": suspect, "frozen": frozen}
+            for mid, raw in meters.items():
+                r = repair(raw, {ts: per[mid] for ts, per in quarters.items() if mid in per}, frozen[mid], suspect)
+                out["hours"][mid] = {ts: v for ts, v in r["hours"].items() if s_ts <= ts < e_ts}
+                out["hours_est"] |= {ts for ts in r["hours_est"] if s_ts <= ts < e_ts}
+                out["quarters_est"] |= {ts for ts in r["quarters_est"] if s_ts <= ts < e_ts}
+                for ts, v in r["quarters"].items():
+                    if s_ts <= ts < e_ts:
+                        out["quarters"].setdefault(ts, {})[mid] = v
+                # fasen: zelfde uren, verdeeld volgens het aandeel van elke fase in de onderbreking
+                for e in per_meter[mid]:
+                    ser = dict(by_ent[e])
+                    for group in r["groups"]:
+                        total = sum(raw.get(h, 0.0) for h in group)
+                        share = sum(by_ent[e].get(h, 0.0) for h in group) / total if total else 0.0
+                        ser.update({h: r["hours"][h] * share for h in group})
+                    out["ents"][e] = {ts: v for ts, v in ser.items() if s_ts <= ts < e_ts}
+            return out
+
+        return await self.hass.async_add_executor_job(_calc)
 
     # ---------- kwartieren ----------
     async def import_quarters(self, hours: int = 3) -> int:
@@ -224,9 +243,9 @@ class Energy:
         s, e = self._local_midnight(start), self._local_midnight(end + timedelta(days=1))
         # per uur (met opgevulde onderbrekingen) en dan per lokale dag, zodat het inhaalverbruik na een
         # onderbreking bij de juiste dag komt
-        hourly, _, est = await self._hourly(s, e)
+        rep = await self._repaired(s, e)
         meters = {}
-        for mid, per in hourly.items():
+        for mid, per in rep["hours"].items():
             if mid not in sel:
                 continue
             acc = {}
@@ -234,12 +253,10 @@ class Energy:
                 d = self._local_day(ts)
                 acc[d] = acc.get(d, 0.0) + k
             meters[mid] = acc
-        est_days = {self._local_day(ts) for ts in est}
-        quarters = await self.hass.async_add_executor_job(self.db.between, int(s.timestamp()), int(e.timestamp()))
-        gaps = await self.hass.async_add_executor_job(self.db.gaps, int(s.timestamp()), int(e.timestamp()))
+        est_days = {self._local_day(ts) for ts in rep["hours_est"]}
         peaks = {}
-        for ts, per in quarters.items():
-            if ts in gaps or not all(m in per for m in sel):
+        for ts, per in sorted(rep["quarters"].items()):
+            if ts in rep["quarters_est"] or ts in rep["suspect"] or not all(m in per for m in sel):
                 continue
             d = self._local_day(ts)
             kw = sum(per[m] for m in sel) * 4
@@ -262,13 +279,14 @@ class Energy:
     # ---------- een dag in detail ----------
     async def day(self, d: date) -> dict:
         s, e = self._local_midnight(d), self._local_midnight(d + timedelta(days=1))
-        meters, by_ent, est = await self._hourly(s, e)
+        rep = await self._repaired(s, e)
+        meters, by_ent, est = rep["hours"], rep["ents"], rep["hours_est"]
         hours = {}
         for mid, per in meters.items():
             for ts, k in per.items():
                 hours.setdefault(ts, {})[mid] = round(k, 4)
-        quarters = await self.hass.async_add_executor_job(self.db.between, int(s.timestamp()), int(e.timestamp()))
-        gaps = await self.hass.async_add_executor_job(self.db.gaps, int(s.timestamp()), int(e.timestamp()))
+        # kwartieren tonen zodra er voor deze dag gemeten kwartieren zijn; geschatte tellen niet mee voor de piek (gap)
+        quarters = rep["quarters"] if rep["measured"] else {}
         price = self.tariffs.price(d)
         # fasen: vermogen, stroom, spanning; 5 minuten als het nog kan (Home Assistant bewaart die 10 dagen)
         recent = dt_util.utcnow() - s < timedelta(days=9)
@@ -291,7 +309,9 @@ class Energy:
             phases[m["id"]] = pm
         return {"date": d.isoformat(), "start": int(s.timestamp()), "end": int(e.timestamp()), "price": price,
                 "hours": [{"ts": ts, "meters": per, **({"estimated": True} if ts in est else {})} for ts, per in sorted(hours.items())],
-                "quarters": [{"ts": ts, "meters": per, **({"gap": True} if ts in gaps else {})} for ts, per in sorted(quarters.items())],
+                "quarters": [{"ts": ts, "meters": {m: round(v, 5) for m, v in per.items()},
+                              **({"gap": True, "estimated": True} if ts in rep["quarters_est"] else {})}
+                             for ts, per in sorted(quarters.items())],
                 "phase_period": period, "phases": phases, "meters": self._meta()}
 
     # ---------- pieken per maand ----------
@@ -299,8 +319,7 @@ class Energy:
         sel = self._sel(meters_sel)
         now = dt_util.now()
         start = int((now - timedelta(days=400)).timestamp())
-        quarters = await self.hass.async_add_executor_job(self.db.between, start, int(now.timestamp()) + 900)
-        gaps = await self.hass.async_add_executor_job(self.db.gaps, start, int(now.timestamp()) + 900)
+        quarters, _, gaps = await self.hass.async_add_executor_job(self._suspects, start, int(now.timestamp()) + 900)
         rows = []
         top = []
         for ts, per in quarters.items():
@@ -327,9 +346,8 @@ class Energy:
 
         - Nog niet begonnen: niets gemeten (not_started). Loopt het nog: gemeten tot het laatste kwartier
           dat al overgenomen is (de kwartieren komen elke 5 minuten binnen), met ongoing.
-        - Ontbreekt een kwartier (Home Assistant stond even uit), dan wordt het geschat uit de uurstatistiek:
-          het verbruik van dat uur min de gekende kwartieren van dat uur, verdeeld over de ontbrekende
-          kwartieren. Ook aan de randen van het evenement. Zo'n uur staat in estimated_hours.
+        - Ontbreekt een kwartier of stond de meterstand stil, dan wordt het geschat (zie calc.repair), ook als de
+          onderbreking begint of eindigt buiten het evenement. Zo'n uur staat in estimated_hours.
         - Zonder kwartieren (voor de integratie bestond) per uur, begin en einde op het uur; uren zonder
           gegevens staan in missing_hours.
         Meterstanden: uit de kwartieren, anders uit de uurstatistieken (stand op het einde van het uur)."""
@@ -358,13 +376,13 @@ class Energy:
             qe = qs
         hs = qs - qs % 3600
         he = qe + (-qe) % 3600
-        quarters = await self.hass.async_add_executor_job(self.db.between, hs, he)
-        gaps = await self.hass.async_add_executor_job(self.db.gaps, qs, qe)
+        rep = await self._repaired(dt_util.utc_from_timestamp(hs), dt_util.utc_from_timestamp(max(he, hs + 3600)))
+        quarters, hours = rep["quarters"], rep["hours"]
         qstates = await self.hass.async_add_executor_job(self.db.states, qs - 900, qe)
-        have_q = any(all(m in quarters.get(ts, {}) for m in sel) for ts in range(qs, qe, 900))
+        have_q = any(ts in rep["measured"] and all(m in quarters.get(ts, {}) for m in sel) for ts in range(qs, qe, 900))
 
-        # uurstatistieken (verbruik en stand) rond de periode: nodig voor ontbrekende kwartieren en meterstanden
-        hmeters, _, hstates = await self._energy(dt_util.utc_from_timestamp(hs - 3600), dt_util.utc_from_timestamp(max(he, hs + 3600)),
+        # uurstatistieken rond de periode: nodig voor de meterstanden
+        _, _, hstates = await self._energy(dt_util.utc_from_timestamp(hs - 3600), dt_util.utc_from_timestamp(max(he, hs + 3600)),
                                                  "hour", with_state=True)
 
         per_meter = {m: 0.0 for m in sel}
@@ -373,24 +391,19 @@ class Energy:
             resolution, step = "kwartier", 900
             for ts in range(qs, qe, 900):
                 h = ts - ts % 3600
-                per, est = {}, False
+                per = {}
                 for m in sel:
                     v = quarters.get(ts, {}).get(m)
                     if v is None:
-                        hv = hmeters.get(m, {}).get(h)
-                        if hv is None:
-                            missing_hours.add(h)
-                            v = 0.0
-                        else:
-                            known = [quarters.get(t, {}).get(m) for t in range(h, h + 3600, 900)]
-                            n_missing = sum(1 for x in known if x is None)
-                            v = max(0.0, (hv - sum(x for x in known if x is not None)) / max(1, n_missing))
-                            estimated.add(h)
-                        est = True
+                        missing_hours.add(h)
+                        v = 0.0
                     per[m] = v
                     per_meter[m] += v
+                est = ts in rep["quarters_est"]
+                if est:
+                    estimated.add(h)
                 series.append({"ts": ts, "meters": per, **({"estimated": True} if est else {}),
-                               **({"gap": True} if ts in gaps else {})})
+                               **({"gap": True} if ts in rep["suspect"] else {})})
             f, t = qs, qe
         else:
             resolution, step = "uur", 3600
@@ -399,15 +412,20 @@ class Energy:
             if ongoing:
                 t = max(f, now - now % 3600)
             for ts in range(f, t, 3600):
-                per = {m: hmeters.get(m, {}).get(ts) for m in sel}
+                per = {m: hours.get(m, {}).get(ts) for m in sel}
                 if any(v is None for v in per.values()):
                     missing_hours.add(ts)
                 per = {m: v for m, v in per.items() if v is not None}
                 for m, v in per.items():
                     per_meter[m] += v
-                series.append({"ts": ts, "meters": per})
+                est = ts in rep["hours_est"]
+                if est:
+                    estimated.add(ts)
+                series.append({"ts": ts, "meters": per, **({"estimated": True} if est else {})})
 
         def reading(m, at):
+            if at - 900 in rep["frozen"].get(m, ()):
+                return None                   # stand stond stil: op dat moment niet gekend
             q = (qstates.get(at - 900) or {}).get(m)
             if q is not None:
                 return q

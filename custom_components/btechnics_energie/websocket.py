@@ -1,4 +1,5 @@
-"""WebSocket-commando's voor de kaart. Lezen voor elke gebruiker, tarieven wijzigen enkel voor beheerders."""
+"""WebSocket-commando's voor de kaart. Lezen, evenementen en tarieven voor elke aangemelde
+gebruiker (sinds v0.4.0), de foutenlog enkel voor beheerders."""
 from datetime import date
 
 import voluptuous as vol
