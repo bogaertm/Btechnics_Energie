@@ -75,6 +75,8 @@ async def test_dagen_met_kost(hass, setup):
     assert r["success"], r
     days = r["result"]["days"]
     assert [d["date"] for d in days] == [d0, (dt_util.now().date() - timedelta(days=2)).isoformat(), d2]
+    # volle dagen hebben geen vlag (die telt mee voor het gemiddelde per dag)
+    assert not any("partial" in d for d in days)
     # een enkele dag geeft precies die dag (de recorder geeft ook de rij van de volgende dag terug)
     r1 = await ws(type=f"{DOMAIN}/days", start=d0, end=d0)
     assert [d["date"] for d in r1["result"]["days"]] == [d0]
@@ -84,6 +86,26 @@ async def test_dagen_met_kost(hass, setup):
     assert full["price"] == 0.36 and full["cost"] == pytest.approx(84 * 0.36)
     assert [m["id"] for m in r["result"]["meters"]] == ["voorbouw", "achterbouw"]
     assert r["result"]["meters"][0]["power"]["1"].startswith("sensor.voorbouw_power")
+
+
+async def test_volle_dag_bij_wisselen_van_het_uur(hass, setup, monkeypatch):
+    """25 uur in oktober en 23 uur in maart zijn volle dagen; een uur te weinig niet."""
+    en = hass.data[DOMAIN]
+
+    async def dag(d, hours):
+        start = int(dt_util.start_of_local_day(d).timestamp())
+
+        async def fake(s, e):
+            per = {start + h * 3600: 1.0 for h in range(hours)}
+            return {"hours": {m: dict(per) for m in METERS}, "hours_est": set(), "quarters": {}, "quarters_est": set(), "suspect": set()}
+        monkeypatch.setattr(en, "_repaired", fake)
+        return (await en.days(d, d))["days"][0]
+
+    from datetime import date
+    assert "partial" not in await dag(date(2026, 10, 25), 25)
+    assert (await dag(date(2026, 10, 25), 24))["partial"] is True
+    assert "partial" not in await dag(date(2026, 3, 29), 23)
+    assert (await dag(date(2026, 3, 29), 22))["partial"] is True
 
 
 async def test_tarief_historiek_en_rechten(hass, setup, hass_ws_client, hass_read_only_access_token):

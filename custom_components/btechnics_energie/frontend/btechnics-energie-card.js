@@ -117,11 +117,14 @@ const HUISSTIJL = `
   .daytitle { font-size: 20px; } .uh { display: none; }
   td button.btn { min-height: 40px; font-size: 15px; padding: 4px 16px; }
   @media (min-width: 641px) { .bar button.btn { min-height: 40px; font-size: 15px; } }
+  @media (max-width: 384px) { .ph:not(.tot) { column-gap: 4px !important; } .ph.hd .bel { visibility: hidden; }
+    .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 4.2rem 3.7rem !important; column-gap: 6px; font-size: 14px !important; }
+    ha-card .scroll td, ha-card .scroll th { padding-left: 2px !important; padding-right: 2px !important; font-size: 14px !important; } ha-card .scroll th { white-space: normal !important; } ha-card #phtab th { font-size: 13px !important; padding-left: 1px !important; padding-right: 1px !important; } }
   @media (max-width: 640px) {
     ha-card { padding: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpi { padding: 12px; } .kpi .v { font-size: 20px; }
     .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 16px; padding: 3px 16px; } .tabs .btn { flex: none; }
     .seg { display: flex; width: 100%; } .seg button { flex: 1 1 auto; min-height: 44px; padding: 4px 8px; } .selbar .muted { display: none; }
-    .ph { grid-template-columns: 1.6rem minmax(16px, 1fr) 4.4rem 3.7rem 3.5rem; font-size: 15px; } .meter { padding: 14px 12px; }
+    .ph { grid-template-columns: 2.4rem minmax(16px, 1fr) 4.4rem 3.7rem 3.6rem; font-size: 15px; } .meter { padding: 14px 12px; }
     #daynav #date { flex: 1 1 150px; min-width: 0; } #daynav #tod, #daynav #yes { flex: 1; } .daytitle { width: 100%; margin: 4px 0 0; }
     .hours .u { display: none; } .uh { display: block; font-size: 14px; color: #5D564E; } .hours td, .hours th { padding: 11px 4px; }
     .ev thead { display: none; } .ev, .ev tbody, .ev td { display: block; }
@@ -222,7 +225,7 @@ const CSS = `
 
 // Gestapelde staafgrafiek. series: [{name, color, values[]}]; labels: tekst per staaf; tip(i) geeft HTML.
 function barChart(root, { labels, series, unit = "kWh", tip, onClick, height = 220, refLine, every }) {
-  const W = Math.max(root.clientWidth || 700, 320), H = height, left = 48, right = 8, top = 24, bottom = 26;
+  const W = Math.max(root.clientWidth || 700, 240), H = height, left = 48, right = 8, top = 24, bottom = 26;
   const n = labels.length;
   const totals = labels.map((_, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
   let max = Math.max(...totals, refLine || 0, 0.001);
@@ -233,7 +236,7 @@ function barChart(root, { labels, series, unit = "kWh", tip, onClick, height = 2
   const band = plotW / Math.max(n, 1), bw = Math.max(1, Math.min(28, band * 0.7));
   const grid = [0, nice / 2, nice].map((v) => `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"></line>
     <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${(Number.isInteger(v) ? N0 : N1).format(v)}</text>`).join("");
-  const skip = Math.max(every || 1, Math.ceil(n / Math.max(1, Math.floor(plotW / 44))));
+  const skip = Math.max(every || 1, Math.ceil(n / Math.max(1, Math.floor(plotW / 56))));
   let bars = "", xl = "", hits = "";
   labels.forEach((lab, i) => {
     const cx = left + band * i + band / 2;
@@ -258,7 +261,7 @@ function barChart(root, { labels, series, unit = "kWh", tip, onClick, height = 2
 
 // Lijngrafiek over de tijd. series: [{name, color, points: [[ts, v]]}], x-bereik [x0, x1] (epoch s).
 function lineChart(root, { series, x0, x1, unit, tip, height = 220, xlabel, zeroBase = true }) {
-  const W = Math.max(root.clientWidth || 700, 320), H = height, left = 48, right = 8, top = 24, bottom = 26;
+  const W = Math.max(root.clientWidth || 700, 240), H = height, left = 48, right = 8, top = 24, bottom = 26;
   const all = series.flatMap((s) => s.points.map((p) => p[1])).filter((v) => v != null);
   if (!all.length) { root.innerHTML = `<div class="empty">Geen gegevens voor deze dag.</div>`; return; }
   let lo = zeroBase ? 0 : Math.min(...all), hi = Math.max(...all);
@@ -271,7 +274,7 @@ function lineChart(root, { series, x0, x1, unit, tip, height = 220, xlabel, zero
   const grid = ticks.map((v) => `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"></line>
     <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${(hi - lo < 2 ? N2 : hi - lo < 10 ? N1 : N0).format(v)}</text>`).join("");
   let xl = "";
-  for (let h = 0; h <= 24; h += 3) {
+  for (let h = 0; h <= 24; h += plotW < 400 ? 6 : 3) {
     const t = x0 + h * 3600;
     if (t > x1) break;
     xl += `<text x="${x(t)}" y="${H - 8}" text-anchor="middle">${xlabel ? xlabel(t) : h}</text>`;
@@ -560,6 +563,8 @@ class BtechnicsEnergieCard extends HTMLElement {
   _show() {
     const seq = (this._seq = (this._seq || 0) + 1);
     const body = this.shadowRoot.getElementById("body");
+    // ander tabblad: het vorige niet laten staan zolang het nieuwe laadt
+    if (this._shown !== this._tab) { this._shown = this._tab; body.innerHTML = `<div class="muted" role="status">Laden...</div>`; }
     const fail = (e) => { if (seq === this._seq) body.innerHTML = `<div class="error">Kon de gegevens niet laden: ${esc(errText(e))}</div>`; };
     const run = { overzicht: () => this._overview(seq), dag: () => this._dayView(seq), periode: () => this._periodView(seq),
       pieken: () => this._peaksView(seq), tarieven: () => this._tariffView(seq), evenementen: () => this._eventsView(seq),
@@ -696,7 +701,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       const col = c[this._meterIndex(m.id) % c.length];
       return `<div class="meter"><div class="head"><span class="name" title="${esc(m.name)}"><i class="sw" style="background:${col}"></i> ${esc(m.name)}</span>
         <span class="p">${ph.some((x) => x.w != null) ? kw(w / 1000) : "-"}</span></div>
-        <div class="ph hd"><span>Fase</span><span>Belasting</span><span class="r">Vermogen</span><span class="r">Stroom</span><span class="r">Spanning</span></div>
+        <div class="ph hd"><span>Fase</span><span class="bel">Belasting</span><span class="r">Vermogen</span><span class="r">Stroom</span><span class="r">Spanning</span></div>
         ${ph.map((x) => `<div class="ph"><span class="muted">L${x.p}</span><div class="track" title="${x.a != null ? N1.format(x.a) + " A" : ""}"><div class="fill" style="width:${Math.min(100, ((x.a || 0) / maxA) * 100)}%;background:${col}"></div></div>
           <span class="r">${x.w != null ? `${N2.format(x.w / 1000)} kW` : "-"}</span><span class="r">${x.a != null ? `${N1.format(x.a)} A` : "-"}</span><span class="r">${x.v != null ? `${N0.format(x.v)} V` : "-"}</span></div>`).join("")}
       </div>`;
@@ -867,6 +872,9 @@ class BtechnicsEnergieCard extends HTMLElement {
     }
     const list = [...groups.values()].sort((x, y) => (x.key < y.key ? -1 : 1));
     const tot = list.reduce((s, g) => ({ kwh: s.kwh + g.kwh, cost: s.cost + g.cost }), { kwh: 0, cost: 0 });
+    // gemiddelde enkel over volle dagen: vandaag loopt nog en de eerste meetdag begon later
+    const full = res.days.filter((x) => !x.partial), nf = full.length;
+    const avg = nf ? { kwh: full.reduce((s, x) => s + x.total, 0) / nf, cost: full.reduce((s, x) => s + (x.cost || 0), 0) / nf } : null;
     const top = res.days.reduce((m, x) => (!m || x.total > m.total ? x : m), null);
     const peak = res.days.reduce((m, x) => (x.peak && (!m || x.peak.kw > m.kw) ? x.peak : m), null);
     const label = (g) => (p.group === "month" ? monthLabel(g.key + "-01") : p.group === "week" ? `week ${D.week(g.key)} (${dayLabel(g.key)})` : dayLabel(g.key));
@@ -882,9 +890,9 @@ class BtechnicsEnergieCard extends HTMLElement {
       </div>
       <div class="muted" style="margin:-4px 0 10px">${dayLabel(a)} tot en met ${dayLabel(b)}</div>
       <div class="kpis">
-        <div class="kpi"><div class="l">Verbruik</div><div class="v">${kwh(tot.kwh)}</div><div class="l">${res.days.length} dagen met gegevens</div></div>
-        <div class="kpi"><div class="l">Kost</div><div class="v">${eur(tot.cost)}</div><div class="l">${res.days.length ? `gemiddeld ${eur(tot.cost / res.days.length)} per dag` : ""}</div></div>
-        <div class="kpi"><div class="l">Gemiddeld per dag</div><div class="v">${res.days.length ? kwh(tot.kwh / res.days.length) : "-"}</div></div>
+        <div class="kpi"><div class="l">Verbruik</div><div class="v">${kwh(tot.kwh)}</div><div class="l">${res.days.length} ${res.days.length === 1 ? "dag" : "dagen"} met gegevens</div></div>
+        <div class="kpi"><div class="l">Kost</div><div class="v">${eur(tot.cost)}</div><div class="l">${avg ? `gemiddeld ${eur(avg.cost)} per dag` : ""}</div></div>
+        <div class="kpi"><div class="l">Gemiddeld per dag</div><div class="v">${avg ? kwh(avg.kwh) : "-"}</div><div class="l">${avg ? `over ${nf} volle ${nf === 1 ? "dag" : "dagen"}` : "nog geen volle dag"}</div></div>
         <div class="kpi ${top ? "click" : ""}" ${top ? `data-day="${top.date}"` : ""}><div class="l">Hoogste dag</div><div class="v">${top ? kwh(top.total) : "-"}</div><div class="l">${top ? `${dayLabel(top.date)}, ${eur(top.cost)}` : ""}</div></div>
         <div class="kpi ${peak ? "click" : ""}" ${peak ? `data-day="${f.isoOf(peak.ts)}"` : ""}><div class="l">Hoogste kwartierpiek</div><div class="v">${peak ? kw(peak.kw) : "-"}</div><div class="l">${peak ? esc(f.dateTime(peak.ts)) : ""}</div></div>
       </div>
@@ -912,6 +920,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       [p.group === "month" ? "Maand" : p.group === "week" ? "Week vanaf" : "Datum", ...meters.map((m) => `${m.name} (kWh)`), "Totaal (kWh)", "Tarief (EUR/kWh)", "Kost (EUR)", "Kwartierpiek (kW)", "Piek op"],
       ...list.map((g) => [p.group === "month" ? g.key : g.key.split("-").reverse().join("/"), ...meters.map((m) => csvNum(g.per[m.id])), csvNum(g.kwh),
         g.prices.size === 1 ? csvNum([...g.prices][0], 5) : "", csvNum(g.cost, 2), g.peak ? csvNum(g.peak.kw) : "", g.peak ? f.dateTime(g.peak.ts) : ""])]));
+    if (!list.length) { body.querySelector("#cper").innerHTML = `<div class="empty">Geen gegevens in deze periode.</div>`; return; }
     barChart(body.querySelector("#cper"), {
       labels: list.map(short),
       series: meters.map((m, i) => ({ name: m.name, color: c[this._meterIndex(m.id) % c.length], values: list.map((g) => g.per[m.id] || 0) })),
@@ -1200,7 +1209,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.5.1";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.

@@ -244,7 +244,7 @@ class Energy:
         # per uur (met opgevulde onderbrekingen) en dan per lokale dag, zodat het inhaalverbruik na een
         # onderbreking bij de juiste dag komt
         rep = await self._repaired(s, e)
-        meters = {}
+        meters, count = {}, {}
         for mid, per in rep["hours"].items():
             if mid not in sel:
                 continue
@@ -252,6 +252,7 @@ class Energy:
             for ts, k in per.items():
                 d = self._local_day(ts)
                 acc[d] = acc.get(d, 0.0) + k
+                count[(d, mid)] = count.get((d, mid), 0) + 1
             meters[mid] = acc
         est_days = {self._local_day(ts) for ts in rep["hours_est"]}
         peaks = {}
@@ -271,9 +272,14 @@ class Energy:
             per = days[d]
             total = sum(per.values())
             price = t.price(d)
+            # geen volle dag: vandaag, de eerste meetdag of uren zonder gegevens (23 of 25 uur bij het wisselen van het uur)
+            day = date.fromisoformat(d)
+            length = round((self._local_midnight(day + timedelta(days=1)).timestamp() - self._local_midnight(day).timestamp()) / 3600)
+            partial = any(count.get((d, m), 0) < length for m in sel)
             out.append({"date": d, "meters": {m: round(v, 3) for m, v in per.items()}, "total": round(total, 3),
                         "price": price, "cost": round(total * price, 4) if price is not None else None,
-                        "peak": peaks.get(d), **({"estimated": True} if d in est_days else {})})
+                        "peak": peaks.get(d), **({"estimated": True} if d in est_days else {}),
+                        **({"partial": True} if partial else {})})
         return {"days": out, "meters": self._meta(sel), "all_meters": self._meta(), "tariffs": self.tariff_items}
 
     # ---------- een dag in detail ----------
