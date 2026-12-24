@@ -111,20 +111,21 @@ const HUISSTIJL = `
   .seg button.on { background: #04212B; color: #fff; }
   .selbar { margin: 0 0 18px; } .meter .p { font-size: 28px; font-weight: 700; }
   .kpis { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-  .live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 16px; }
-  .ph { font-size: 16px; grid-template-columns: 2.2rem minmax(24px, 1fr) 5rem 4.4rem 4.4rem; } .ph.hd { font-size: 14px; }
-  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 5rem 4.6rem; }
+  .live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 352px), 1fr)); gap: 16px; }
+  .ph { font-size: 16px; grid-template-columns: 35px minmax(24px, 1fr) 80px 70px 70px; } .ph.hd { font-size: 14px; }
+  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 80px 74px; }
   .daytitle { font-size: 20px; } .uh { display: none; }
   td button.btn { min-height: 40px; font-size: 15px; padding: 4px 16px; }
   @media (min-width: 641px) { .bar button.btn { min-height: 40px; font-size: 15px; } }
+  .kort { display: none; }
   @media (max-width: 384px) { .ph:not(.tot) { column-gap: 4px !important; } .ph.hd .bel { visibility: hidden; }
-    .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 4.2rem 3.7rem !important; column-gap: 6px; font-size: 14px !important; }
-    ha-card .scroll td, ha-card .scroll th { padding-left: 2px !important; padding-right: 2px !important; font-size: 14px !important; } ha-card .scroll th { white-space: normal !important; } ha-card #phtab th { font-size: 13px !important; padding-left: 1px !important; padding-right: 1px !important; } }
+    .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 70px 60px !important; column-gap: 6px; font-size: 14px !important; }
+    ha-card .scroll td, ha-card .scroll th { padding-left: 2px !important; padding-right: 2px !important; font-size: 14px !important; } ha-card .scroll th { white-space: normal !important; } #phtab .lang { display: none; } #phtab .kort { display: inline; } }
   @media (max-width: 640px) {
     ha-card { padding: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpi { padding: 12px; } .kpi .v { font-size: 20px; }
     .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 16px; padding: 3px 16px; } .tabs .btn { flex: none; }
     .seg { display: flex; width: 100%; } .seg button { flex: 1 1 auto; min-height: 44px; padding: 4px 8px; } .selbar .muted { display: none; }
-    .ph { grid-template-columns: 2.4rem minmax(16px, 1fr) 4.4rem 3.7rem 3.6rem; font-size: 15px; } .meter { padding: 14px 12px; }
+    .ph { grid-template-columns: 38px minmax(16px, 1fr) 70px 56px 61px; font-size: 15px; } .meter { padding: 14px 12px; }
     #daynav #date { flex: 1 1 150px; min-width: 0; } #daynav #tod, #daynav #yes { flex: 1; } .daytitle { width: 100%; margin: 4px 0 0; }
     .hours .u { display: none; } .uh { display: block; font-size: 14px; color: #5D564E; } .hours td, .hours th { padding: 11px 4px; }
     .ev thead { display: none; } .ev, .ev tbody, .ev td { display: block; }
@@ -176,13 +177,13 @@ const CSS = `
   .kpi .l { font-size: 14px; color: var(--secondary-text-color); }
   .kpi.click { cursor: pointer; }
   .kpi.click:hover { outline: 1px solid var(--primary-color); }
-  .live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr)); gap: 12px; margin-bottom: 16px; }
+  .live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 344px), 1fr)); gap: 12px; margin-bottom: 16px; }
   .meter { border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; min-width: 0; }
   .meter .head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
-  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 4.8rem 4.4rem; }
+  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 77px 70px; }
   .meter .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .meter .p { white-space: nowrap; line-height: 1.2; font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .ph { display: grid; grid-template-columns: 1.6rem minmax(24px, 1fr) 4.8rem 4.2rem 4.4rem; column-gap: 10px; align-items: center;
+  .ph { display: grid; grid-template-columns: 26px minmax(24px, 1fr) 77px 67px 70px; column-gap: 10px; align-items: center;
     font-size: 16px; font-variant-numeric: tabular-nums; padding: 5px 0; border-top: 1px solid var(--divider-color); }
   .ph.hd { border-top: none; font-size: 14px; color: var(--secondary-text-color); padding: 0 0 3px; }
   .ph .r { text-align: right; white-space: nowrap; }
@@ -215,7 +216,7 @@ const CSS = `
   @media (max-width: 640px) {
     .help td:first-child { white-space: normal; }
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ph { grid-template-columns: 1.4rem minmax(16px, 1fr) 4.4rem 3.8rem 3.9rem; column-gap: 6px; font-size: 14px; }
+    .ph { grid-template-columns: 22px minmax(16px, 1fr) 70px 61px 62px; column-gap: 6px; font-size: 14px; }
     .meter { padding: 12px 10px; }
     .kpi .v { font-size: 20px; }
   }
@@ -830,7 +831,7 @@ class BtechnicsEnergieCard extends HTMLElement {
         return `${s.name}: <b>${p && p[1] != null ? (kind === "power" ? N2 : N1).format(p[1]) : "-"} ${unit}</b>`; }).join("<br>")}`,
     });
     const agg = (rows, i, fn) => { const v = (rows || []).map((r) => r[i]).filter((x) => x != null); return v.length ? fn(...v) : null; };
-    tab.innerHTML = `<div class="uh">Verbruik in kWh, vermogen in kW, stroom in A, spanning in V</div><table><thead><tr><th>Fase</th><th class="num">Verbruik</th><th class="num">Max vermogen</th><th class="num">Max stroom</th><th class="num">Spanning min</th><th class="num">Spanning max</th></tr></thead><tbody>
+    tab.innerHTML = `<div class="uh">Verbruik in kWh, vermogen in kW, stroom in A, spanning in V</div><table><thead><tr><th>Fase</th><th class="num"><span class="lang">Verbruik</span><span class="kort">kWh</span></th><th class="num"><span class="lang">Max vermogen</span><span class="kort">Max kW</span></th><th class="num"><span class="lang">Max stroom</span><span class="kort">Max A</span></th><th class="num"><span class="lang">Spanning min</span><span class="kort">Min V</span></th><th class="num"><span class="lang">Spanning max</span><span class="kort">Max V</span></th></tr></thead><tbody>
       ${["1", "2", "3"].map((p, i) => { const x = ph[p] || {}; const pw = agg(x.power, 2, Math.max), a = agg(x.current, 2, Math.max), vmin = agg(x.voltage, 3, Math.min), vmax = agg(x.voltage, 2, Math.max);
         return `<tr><td><i class="sw" style="background:${c[i]}"></i> L${p}</td><td class="num">${zonder(kwh(x.kwh, 2))}</td><td class="num">${pw != null ? zonder(kw(pw / 1000)) : "-"}</td>
           <td class="num">${a != null ? zonder(`${N1.format(a)} A`) : "-"}</td><td class="num">${vmin != null ? zonder(`${N0.format(vmin)} V`) : "-"}</td><td class="num">${vmax != null ? zonder(`${N0.format(vmax)} V`) : "-"}</td></tr>`; }).join("")}
@@ -1209,7 +1210,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.5.1";
+const CARD_VERSION = "0.5.2";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
