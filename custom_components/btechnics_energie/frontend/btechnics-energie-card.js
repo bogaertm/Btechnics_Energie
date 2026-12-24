@@ -15,8 +15,8 @@ const MONTHS_LONG = ["januari", "februari", "maart", "april", "mei", "juni", "ju
 const DAYS = ["Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"];
 const DOMAIN = "btechnics_energie";
 
-// categorische kleuren (gevalideerd palet, licht en donker), vaste volgorde: meter 1, meter 2, ...
-const SERIES = { light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"], dark: ["#3987e5", "#d95926", "#199e70", "#c98500"] };
+// huiskleuren in vaste volgorde: meter 1, meter 2, ... (de kaart is altijd licht)
+const SERIES = ["#04212B", "#ED6928", "#4D8699", "#5D564E"];
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,6 +27,9 @@ function errText(e) {
   return String(e);
 }
 
+// jaartal valt op gsm weg in tabellen
+const kort = (t) => String(t).replace(/ (20\d\d)/, `<span class="j"> $1</span>`);
+const zonder = (t) => String(t).replace(/( )(kWh|kW|A|V)(?=$|<)/g, `<span class="u"> $2</span>`);
 const two = (n) => String(n).padStart(2, "0");
 const nf = (d) => new Intl.NumberFormat("nl-BE", { minimumFractionDigits: d, maximumFractionDigits: d });
 const N0 = nf(0), N1 = nf(1), N2 = nf(2), N3 = nf(3);
@@ -76,13 +79,71 @@ const dayLabel = (s) => { const [y, m, d] = s.split("-").map(Number); return `${
 const monthLabel = (s) => { const [y, m] = s.split("-").map(Number); return `${MONTHS_LONG[m - 1]} ${y}`; };
 const monthShort = (s) => { const [y, m] = s.split("-").map(Number); return `${MONTHS[m - 1]} ${String(y).slice(2)}`; };
 
+const HUISSTIJL = `
+  /* ---- huisstijl 2026 (altijd licht, zoals Btechnics IOT). Staat na de stijl van de kaart en gaat dus voor ---- */
+  :host { --primary-color: #04212B; --text-primary-color: #fff; --card-background-color: #fff; --secondary-background-color: #EFE9E1; --divider-color: #E4DDD2;
+    --primary-text-color: #16130F; --secondary-text-color: #5D564E; --error-color: #B3132E; --warning-color: #9A5D06; --success-color: #1B6B47; }
+  ha-card { background: #fff; color: #16130F; border: 1px solid #E4DDD2; font-size: 17px; line-height: 1.45; padding: 24px; border-radius: 24px; font-variant-numeric: lining-nums tabular-nums; }
+  .title, h3, .name, .hp h3 { font-family: Raleway, Roboto, Noto, sans-serif; font-weight: 500; font-variant-numeric: lining-nums; }
+  .title { font-size: 26px; margin-bottom: 16px; } h3 { font-size: 20px; }
+  table { font-size: 16px; } th { font-size: 14px; font-weight: 700; } td, th { padding: 11px 8px; vertical-align: middle; }
+  input, select, textarea { font-size: 16px !important; min-height: 48px; border: 1.5px solid #5D564E !important; border-radius: 14px !important; padding: 8px 14px; background-color: #fff; color: #16130F; }
+  input[type=checkbox] { width: 24px; height: 24px; min-height: 0; accent-color: #04212B; vertical-align: middle; }
+  button.btn, .share a.btn { min-height: 48px; border-radius: 999px; border: 2px solid #16130F; background: none; color: #16130F; font-size: 16px; font-weight: 700; padding: 6px 20px; }
+  button.btn:hover:not(:disabled) { background: #16130F; color: #fff; border-color: #16130F; }
+  button.btn.active, button.btn.active:hover { background: #04212B; border-color: #04212B; color: #fff; }
+  button.btn.primary { background: #ED6928; border-color: #ED6928; color: #16130F; }
+  button.btn.primary:hover:not(:disabled) { background: #DB5B1C; border-color: #DB5B1C; color: #16130F; }
+  button.btn.danger.sure, button.btn.sure, button.btn.danger[data-sure="1"] { background: #B3132E !important; border-color: #B3132E !important; color: #fff !important; }
+  button:focus-visible, input:focus-visible, select:focus-visible, .link:focus-visible { outline: 3px solid #16130F; outline-offset: 2px; }
+  .tabs .btn:not(.active) { border-color: transparent; background: #EFE9E1; font-weight: 700; }
+  .tabs .btn:not(.active):hover { background: #C9D6DA; color: #16130F; border-color: transparent; }
+  .kpi, .stat { border-radius: 14px; padding: 14px 16px; background: #EFE9E1; }
+  .kpi .v { font-size: 22px; font-weight: 700; } .kpi .l, .kpi .s, .stat .l { font-size: 14px; } .kpi .s { font-size: 16px; }
+  .kpis { gap: 12px; } .legend, .note { font-size: 14px; }
+  .link { color: #16130F; text-decoration: underline; text-decoration-color: #ED6928; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .chart text, svg text { font-size: 13px; }
+  .tip { box-shadow: none; border-radius: 14px; border: 1px solid #16130F; }
+  .panel, .meter, .door { border-radius: 14px; padding: 16px; }
+
+  .seg { border: 0; border-radius: 999px; background: #EFE9E1; padding: 4px; gap: 4px; overflow: visible; }
+  .seg button { border-radius: 999px; min-height: 40px; padding: 4px 18px; font-size: 16px; font-weight: 700; } .seg button + button { border-left: 0; }
+  .seg button.on { background: #04212B; color: #fff; }
+  .selbar { margin: 0 0 18px; } .meter .p { font-size: 28px; font-weight: 700; }
+  .kpis { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 16px; }
+  .ph { font-size: 16px; grid-template-columns: 2.2rem minmax(24px, 1fr) 5rem 4.4rem 4.4rem; } .ph.hd { font-size: 14px; }
+  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 5rem 4.6rem; }
+  .daytitle { font-size: 20px; } .uh { display: none; }
+  td button.btn { min-height: 40px; font-size: 15px; padding: 4px 16px; }
+  @media (min-width: 641px) { .bar button.btn { min-height: 40px; font-size: 15px; } }
+  @media (max-width: 640px) {
+    ha-card { padding: 16px; } .kpis { grid-template-columns: 1fr 1fr; } .kpi { padding: 12px; } .kpi .v { font-size: 20px; }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 16px; padding: 3px 16px; } .tabs .btn { flex: none; }
+    .seg { display: flex; width: 100%; } .seg button { flex: 1 1 auto; min-height: 44px; padding: 4px 8px; } .selbar .muted { display: none; }
+    .ph { grid-template-columns: 1.6rem minmax(16px, 1fr) 4.4rem 3.7rem 3.5rem; font-size: 15px; } .meter { padding: 14px 12px; }
+    #daynav #date { flex: 1 1 150px; min-width: 0; } #daynav #tod, #daynav #yes { flex: 1; } .daytitle { width: 100%; margin: 4px 0 0; }
+    .hours .u { display: none; } .uh { display: block; font-size: 14px; color: #5D564E; } .hours td, .hours th { padding: 11px 4px; }
+    .ev thead { display: none; } .ev, .ev tbody, .ev td { display: block; }
+    .ev tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 14px 0; border-bottom: 1px solid #E4DDD2; } .ev tr:last-child { border: 0; }
+    .ev td { border: 0; padding: 0; } .ev td:nth-child(2) { order: -1; font-weight: 700; font-size: 17px; } .ev td:nth-child(7) { order: -1; font-weight: 700; font-size: 17px; }
+    .ev td:nth-child(1), .ev td:nth-child(4), .ev td:nth-child(5), .ev td:nth-child(3) { grid-column: 1; color: #5D564E; font-size: 15px; }
+    .ev td:nth-child(1) { grid-column: 1; } .ev td:nth-child(6) { grid-column: 2; grid-row: 2; font-size: 15px; }
+    .ev td { white-space: normal !important; } .ev td:nth-child(4) br { display: none; }
+    th, th.num { white-space: normal; } .per td, #phtab td { white-space: nowrap; } .j { display: none; } table .btn { white-space: nowrap; } td, th { padding: 11px 5px; }
+    .per .u, #phtab .u { display: none; } .per td, .per th, #phtab td, #phtab th { padding: 11px 4px; font-size: 14px; }
+    .per th:nth-last-child(3), .per td:nth-last-child(3), .per th:nth-child(n+2):nth-last-child(n+5), .per td:nth-child(n+2):nth-last-child(n+5) { display: none; } .per td, .per th { font-size: 16px; } #phtab td, #phtab th { padding: 11px 2px; } #phtab th { font-size: 13px; }
+    .ev td:nth-child(8) { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 10px; } .ev td:nth-child(8) .btn { flex: 1; min-height: 48px; }
+    .bar input[type=search] { width: 100%; } #evnew { width: 100%; }
+  }
+`;
 const CSS = `
   :host { display: block; min-width: 0; }
   ha-card { padding: 16px; }
   .muted { color: var(--secondary-text-color); }
-  .title { font-size: 1.25rem; font-weight: 500; margin: 0 0 12px; color: var(--primary-text-color); }
-  h3 { font-size: 1.05rem; font-weight: 500; margin: 20px 0 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  .title { font-size: 20px; font-weight: 500; margin: 0 0 12px; color: var(--primary-text-color); }
+  h3 { font-size: 17px; font-weight: 500; margin: 20px 0 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
   th { text-align: left; font-weight: 500; color: var(--secondary-text-color); padding: 8px; border-bottom: 1px solid var(--divider-color); white-space: nowrap; }
   td { padding: 8px; border-bottom: 1px solid var(--divider-color); vertical-align: top; }
   tr:last-child td { border-bottom: none; }
@@ -107,9 +168,9 @@ const CSS = `
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 12px; }
   .kpi { background: var(--secondary-background-color); border-radius: 8px; padding: 10px 12px; min-width: 0; }
-  .kpi .v { font-size: 1.3rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-  .kpi .s { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-  .kpi .l { font-size: 0.8rem; color: var(--secondary-text-color); }
+  .kpi .v { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .kpi .s { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 14px; color: var(--secondary-text-color); }
   .kpi.click { cursor: pointer; }
   .kpi.click:hover { outline: 1px solid var(--primary-color); }
   .live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -117,10 +178,10 @@ const CSS = `
   .meter .head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
   .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 4.8rem 4.4rem; }
   .meter .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .meter .p { white-space: nowrap; line-height: 1.2; font-size: 1.6rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .meter .p { white-space: nowrap; line-height: 1.2; font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .ph { display: grid; grid-template-columns: 1.6rem minmax(24px, 1fr) 4.8rem 4.2rem 4.4rem; column-gap: 10px; align-items: center;
-    font-size: 0.9rem; font-variant-numeric: tabular-nums; padding: 5px 0; border-top: 1px solid var(--divider-color); }
-  .ph.hd { border-top: none; font-size: 0.75rem; color: var(--secondary-text-color); padding: 0 0 3px; }
+    font-size: 16px; font-variant-numeric: tabular-nums; padding: 5px 0; border-top: 1px solid var(--divider-color); }
+  .ph.hd { border-top: none; font-size: 14px; color: var(--secondary-text-color); padding: 0 0 3px; }
   .ph .r { text-align: right; white-space: nowrap; }
   .ph .track { height: 8px; background: var(--secondary-background-color); border-radius: 4px; overflow: hidden; }
   .ph .fill { height: 100%; border-radius: 4px; }
@@ -129,7 +190,7 @@ const CSS = `
   .seg button + button { border-left: 1px solid var(--divider-color); }
   .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .selbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: -6px 0 14px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.85rem; color: var(--secondary-text-color); margin: 4px 0 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; color: var(--secondary-text-color); margin: 4px 0 6px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   .chart { position: relative; }
@@ -139,21 +200,21 @@ const CSS = `
   .chart .hit { fill: transparent; cursor: pointer; }
   .chart .hit:hover { fill: rgba(127, 127, 127, 0.08); }
   .tip { position: absolute; pointer-events: none; background: var(--card-background-color, #fff); color: var(--primary-text-color);
-    border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; white-space: nowrap;
+    border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px 10px; font-size: 14px; white-space: nowrap;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); display: none; z-index: 2; }
   .tip b { font-weight: 500; }
-  .note { font-size: 0.8rem; color: var(--secondary-text-color); margin-top: 8px; line-height: 1.4; }
+  .note { font-size: 14px; color: var(--secondary-text-color); margin-top: 8px; line-height: 1.4; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 10px; }
   .panel { border: 1px solid var(--divider-color); border-radius: 8px; padding: 12px; margin: 12px 0; }
   .msg.ok { color: var(--success-color, #0b8043); }
-  .daytitle { font-size: 1.1rem; font-weight: 500; margin: 0 8px; }
+  .daytitle { font-size: 20px; font-weight: 500; margin: 0 8px; }
 
   @media (max-width: 640px) {
     .help td:first-child { white-space: normal; }
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ph { grid-template-columns: 1.4rem minmax(16px, 1fr) 4.4rem 3.8rem 3.9rem; column-gap: 6px; font-size: 0.85rem; }
+    .ph { grid-template-columns: 1.4rem minmax(16px, 1fr) 4.4rem 3.8rem 3.9rem; column-gap: 6px; font-size: 14px; }
     .meter { padding: 12px 10px; }
-    .kpi .v { font-size: 1.1rem; }
+    .kpi .v { font-size: 20px; }
   }
 `;
 
@@ -189,7 +250,7 @@ function barChart(root, { labels, series, unit = "kWh", tip, onClick, height = 2
     hits += `<rect class="hit" data-i="${i}" x="${left + band * i}" y="${top}" width="${band}" height="${plotH}"></rect>`;
   });
   const ref = refLine ? `<line x1="${left}" x2="${W - right}" y1="${y(refLine)}" y2="${y(refLine)}" stroke="var(--error-color, #db4437)" stroke-dasharray="4 4" stroke-width="1.5"></line>
-    <text x="${W - right}" y="${y(refLine) - 4}" text-anchor="end">minimum ${N1.format(refLine)} ${unit}</text>` : "";
+    <line x1="${W - right - 134}" x2="${W - right - 106}" y1="${top - 16}" y2="${top - 16}" stroke="var(--error-color, #db4437)" stroke-dasharray="4 4" stroke-width="1.5"></line><text x="${W - right}" y="${top - 12}" text-anchor="end">minimum ${N1.format(refLine)} ${unit}</text>` : "";
   root.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="grafiek">${grid}${bars}${ref}${xl}
     <text x="${left - 6}" y="${top - 12}" text-anchor="end">${unit}</text>${hits}</svg><div class="tip"></div>`;
   wireTip(root, tip, onClick);
@@ -208,7 +269,7 @@ function lineChart(root, { series, x0, x1, unit, tip, height = 220, xlabel, zero
   const y = (v) => top + plotH - ((v - lo) / (hi - lo)) * plotH;
   const ticks = [lo, (lo + hi) / 2, hi];
   const grid = ticks.map((v) => `<line class="grid" x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"></line>
-    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${(hi - lo < 10 ? N1 : N0).format(v)}</text>`).join("");
+    <text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${(hi - lo < 2 ? N2 : hi - lo < 10 ? N1 : N0).format(v)}</text>`).join("");
   let xl = "";
   for (let h = 0; h <= 24; h += 3) {
     const t = x0 + h * 3600;
@@ -272,8 +333,8 @@ const csvNum = (v, d = 3) => (v == null ? "" : String(Math.round(v * 10 ** d) / 
 function errorLogSection(root, hass, domain, dateTime) {
   const box = document.createElement("div");
   box.className = "errlog";
-  box.innerHTML = `<h3 style="font-size:1.05rem;font-weight:500;margin:22px 0 8px">Foutenlog</h3>
-    <p class="muted" style="margin:0 0 8px;font-size:0.9rem">Waarschuwingen en fouten van de laatste 60 dagen, ook na een herstart van Home Assistant. Dezelfde melding op dezelfde dag telt op.</p>
+  box.innerHTML = `<h3 style="font-size: 17px;font-weight:500;margin:22px 0 8px">Foutenlog</h3>
+    <p class="muted" style="margin:0 0 8px;font-size: 16px">Waarschuwingen en fouten van de laatste 60 dagen, ook na een herstart van Home Assistant. Dezelfde melding op dezelfde dag telt op.</p>
     <button class="btn" data-errlog>Foutenlog tonen</button><div class="errout"></div>`;
   root.appendChild(box);
   const out = box.querySelector(".errout"), btn = box.querySelector("[data-errlog]");
@@ -287,7 +348,7 @@ function errorLogSection(root, hass, domain, dateTime) {
       out.innerHTML = `<p style="margin:10px 0">${r.rows.length ? `<b>${(t.ERROR || 0) + (t.CRITICAL || 0)}</b> fouten en <b>${t.WARNING || 0}</b> waarschuwingen in 60 dagen.` : "Geen waarschuwingen of fouten in de laatste 60 dagen."}</p>
         ${r.rows.length ? `<div class="scroll"><table><thead><tr><th>Laatst</th><th>Niveau</th><th>Onderdeel</th><th>Melding</th><th class="num">Aantal</th></tr></thead><tbody>
         ${r.rows.map((x) => `<tr><td style="white-space:nowrap">${e2(dateTime(x.last))}</td><td>${x.level === "WARNING" ? "waarschuwing" : "fout"}</td><td>${e2(x.source)}</td>
-          <td>${x.details ? `<details><summary>${e2(x.message)}</summary><pre style="white-space:pre-wrap;font-size:0.8rem;margin:6px 0 0">${e2(x.details)}</pre></details>` : e2(x.message)}</td>
+          <td>${x.details ? `<details><summary>${e2(x.message)}</summary><pre style="white-space:pre-wrap;font-size: 14px;margin:6px 0 0">${e2(x.details)}</pre></details>` : e2(x.message)}</td>
           <td class="num">${x.count}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
       out.dataset.open = "1"; btn.textContent = "Foutenlog verbergen";
     } catch (e) {
@@ -303,26 +364,26 @@ const TABS = [["overzicht", "Overzicht"], ["dag", "Dag"], ["periode", "Periode"]
 const HELP_CSS = `
   .hp { max-width: 980px; line-height: 1.5; }
   .hp-search { width: 100%; max-width: 420px; margin: 0 0 14px; }
-  .hp h3 { font-size: 1.05rem; font-weight: 500; margin: 18px 0 10px; }
+  .hp h3 { font-size: 17px; font-weight: 500; margin: 18px 0 10px; }
   .hp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
   .hp-tile { display: flex; gap: 10px; align-items: flex-start; text-align: left; font: inherit; color: var(--primary-text-color);
     background: var(--secondary-background-color); border: 1px solid transparent; border-radius: 10px; padding: 12px; cursor: pointer; }
   .hp-tile:hover, .hp-tile.on { border-color: var(--primary-color); }
   .hp-tile ha-icon { color: var(--primary-color); flex: none; --mdc-icon-size: 22px; }
   .hp-tile b { display: block; font-weight: 500; }
-  .hp-tile span { font-size: 0.85rem; color: var(--secondary-text-color); }
+  .hp-tile span { font-size: 14px; color: var(--secondary-text-color); }
   .hp-steps { border: 1px solid var(--primary-color); border-radius: 10px; padding: 12px 16px; margin: 12px 0 4px; }
-  .hp-steps h4 { margin: 0 0 6px; font-size: 1rem; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .hp-steps h4 { margin: 0 0 6px; font-size: 17px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .hp-steps ol { margin: 4px 0 6px; padding-left: 22px; }
   .hp-steps li { margin: 3px 0; }
-  .hp-steps .hp-tip { font-size: 0.85rem; color: var(--secondary-text-color); margin: 4px 0 0; }
+  .hp-steps .hp-tip { font-size: 14px; color: var(--secondary-text-color); margin: 4px 0 0; }
   .hp details { border-bottom: 1px solid var(--divider-color); }
   .hp summary { cursor: pointer; padding: 10px 2px; list-style: none; display: flex; gap: 10px; align-items: baseline; }
   .hp summary::-webkit-details-marker { display: none; }
   .hp summary::before { content: "+"; width: 14px; color: var(--primary-color); font-weight: 600; flex: none; }
   .hp details[open] summary::before { content: "\\2212"; }
   .hp summary b { font-weight: 500; }
-  .hp summary span { font-size: 0.85rem; color: var(--secondary-text-color); }
+  .hp summary span { font-size: 14px; color: var(--secondary-text-color); }
   .hp .body { padding: 0 2px 12px 24px; }
   .hp .body p { margin: 4px 0 8px; }
   .hp .body td:first-child, .hp-terms td:first-child { white-space: nowrap; font-weight: 500; width: 1%; }
@@ -342,7 +403,7 @@ function helpHtml(doc) {
     ${doc.topics.map((t) => `<details data-topic><summary><b>${t.title}</b><span>${t.sub}</span></summary><div class="body">${t.html}</div></details>`).join("")}
     <h3>Begrippen</h3>
     <div class="hp-terms">${hpTable(doc.terms)}</div>
-    ${doc.foot ? `<p class="muted" style="font-size:0.8rem;margin-top:12px">${doc.foot}</p>` : ""}
+    ${doc.foot ? `<p class="muted" style="font-size: 14px;margin-top:12px">${doc.foot}</p>` : ""}
   </div>`;
 }
 function wireHelp(root, doc, openTab) {
@@ -466,10 +527,7 @@ class BtechnicsEnergieCard extends HTMLElement {
     this._timer = null;
   }
 
-  get _colors() {
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
-    return SERIES[dark ? "dark" : "light"];
-  }
+  get _colors() { return SERIES; }
   get _isAdmin() { return !!(this._hass && this._hass.user && this._hass.user.is_admin); }
   // evenementen en tarieven: elke aangemelde gebruiker (sinds v0.4.0); foutenlog blijft enkel voor beheerders
   get _canEdit() { return !!(this._hass && this._hass.user); }
@@ -477,7 +535,7 @@ class BtechnicsEnergieCard extends HTMLElement {
   _today() { return this._fmt.isoOf(Date.now() / 1000); }
 
   _init() {
-    this.shadowRoot.innerHTML = `<style>${CSS}${HELP_CSS}</style><ha-card>
+    this.shadowRoot.innerHTML = `<style>${CSS}${HELP_CSS}${HUISSTIJL}</style><ha-card>
       <div class="title">${esc(this._config.title || "Energieverbruik")}</div>
       <div class="tabs" id="tabs"></div>
       <div class="selbar" id="selbar"></div>
@@ -492,6 +550,7 @@ class BtechnicsEnergieCard extends HTMLElement {
     t.innerHTML = TABS.map(([k, l]) => `<button class="btn ${this._tab === k ? "active" : ""}" data-tab="${k}" aria-pressed="${this._tab === k}">${l}</button>`).join("");
     t.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { this._tab = b.dataset.tab; this._renderTabs(); this._show(); }));
     this._renderSel();
+    const on = t.querySelector(".active"); if (on) t.scrollLeft = on.offsetLeft - t.offsetLeft - 16;   // actief tabblad in beeld op gsm
   }
   _refresh() {
     if (!this.isConnected || this._busy) return;
@@ -552,7 +611,7 @@ class BtechnicsEnergieCard extends HTMLElement {
     const cur = this._sel && this._sel.length === 1 ? this._sel[0] : "";
     el.innerHTML = `<span class="muted">Meters</span><div class="seg" role="group" aria-label="Meters">
       <button class="${cur ? "" : "on"}" data-sel="" aria-pressed="${!cur}">Alle meters</button>
-      ${all.map((m) => `<button class="${cur === m.id ? "on" : ""}" data-sel="${esc(m.id)}" aria-pressed="${cur === m.id}">${esc(m.name)}</button>`).join("")}</div>`;
+      ${all.map((m) => `<button class="${cur === m.id ? "on" : ""}" data-sel="${esc(m.id)}" aria-pressed="${cur === m.id}">${esc(this._short(m.id))}</button>`).join("")}</div>`;
     el.querySelectorAll("[data-sel]").forEach((b) => b.addEventListener("click", () => {
       this._sel = b.dataset.sel ? [b.dataset.sel] : null;
       this._renderSel();
@@ -637,7 +696,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       const col = c[this._meterIndex(m.id) % c.length];
       return `<div class="meter"><div class="head"><span class="name" title="${esc(m.name)}"><i class="sw" style="background:${col}"></i> ${esc(m.name)}</span>
         <span class="p">${ph.some((x) => x.w != null) ? kw(w / 1000) : "-"}</span></div>
-        <div class="ph hd"><span>Fase</span><span>Stroom</span><span class="r">Vermogen</span><span class="r">Stroom</span><span class="r">Spanning</span></div>
+        <div class="ph hd"><span>Fase</span><span>Belasting</span><span class="r">Vermogen</span><span class="r">Stroom</span><span class="r">Spanning</span></div>
         ${ph.map((x) => `<div class="ph"><span class="muted">L${x.p}</span><div class="track" title="${x.a != null ? N1.format(x.a) + " A" : ""}"><div class="fill" style="width:${Math.min(100, ((x.a || 0) / maxA) * 100)}%;background:${col}"></div></div>
           <span class="r">${x.w != null ? `${N2.format(x.w / 1000)} kW` : "-"}</span><span class="r">${x.a != null ? `${N1.format(x.a)} A` : "-"}</span><span class="r">${x.v != null ? `${N0.format(x.v)} V` : "-"}</span></div>`).join("")}
       </div>`;
@@ -674,7 +733,8 @@ class BtechnicsEnergieCard extends HTMLElement {
     // kwartier na een gat in de gegevens (bevat het verbruik van de hele onderbreking) telt niet mee
     quarters.forEach((q) => { if (q.gap) return; const k = Object.values(q.meters).reduce((a, b) => a + b, 0) * 4; if (!peak || k > peak.kw) peak = { kw: k, ts: q.ts }; });
     const cost = res.price != null ? total * res.price : null;
-    const hrs = Math.max(1, Math.min(24, (Math.min(Date.now() / 1000, res.end) - res.start) / 3600));
+    const lastTs = hours.length ? Math.min(res.end, hours[hours.length - 1].ts + 3600) : res.start;   // verbruik telt per vol uur
+    const hrs = Math.max(1, (lastTs - res.start) / 3600);
     if (!this._phMeter || !meters.find((m) => m.id === this._phMeter)) this._phMeter = meters[0] && meters[0].id;
     body.innerHTML = `
       <div class="bar" id="daynav">
@@ -685,19 +745,19 @@ class BtechnicsEnergieCard extends HTMLElement {
         <span class="daytitle">${dayLabel(d)}</span>
       </div>
       <div class="kpis">
-        <div class="kpi"><div class="l">Verbruik</div><div class="v">${kwh(total, 2)}</div><div class="l">${d === today ? "tot nu" : "hele dag"}</div></div>
+        <div class="kpi"><div class="l">Verbruik</div><div class="v">${kwh(total, 2)}</div><div class="l">${d === today && hours.length ? `van 00u00 tot ${f.time(lastTs)}` : d === today ? "nog geen vol uur" : "hele dag"}</div></div>
         <div class="kpi"><div class="l">Kost</div><div class="v">${eur(cost)}</div><div class="l">tarief ${res.price != null ? `${EUR4.format(res.price)}/kWh` : "niet ingesteld"}</div></div>
         ${meters.map((m, i) => `<div class="kpi"><div class="l"><i class="sw" style="background:${c[this._meterIndex(m.id) % c.length]}"></i> ${esc(m.name)}</div><div class="v">${kwh(tot[m.id], 2)}</div>
           <div class="l">${res.price != null && tot[m.id] != null ? eur(tot[m.id] * res.price) : ""}</div></div>`).join("")}
         <div class="kpi"><div class="l">Kwartierpiek</div><div class="v">${peak ? kw(peak.kw) : "-"}</div><div class="l">${peak ? `${f.time(peak.ts)} tot ${f.time(peak.ts + 900)}` : "geen kwartiergegevens"}</div></div>
-        <div class="kpi"><div class="l">Gemiddeld vermogen</div><div class="v">${kw(total / hrs)}</div><div class="l">over ${N1.format(hrs)} uur</div></div>
+        <div class="kpi"><div class="l">Gemiddeld vermogen</div><div class="v">${kw(total / hrs)}</div><div class="l">over ${N0.format(hrs)} volle uren</div></div>
       </div>
       <div class="bar"><button class="btn ${this._res === "hour" ? "active" : ""}" data-res="hour">Per uur</button>
         <button class="btn ${this._res === "quarter" ? "active" : ""}" data-res="quarter" ${quarters.length ? "" : "disabled title=\"Geen kwartiergegevens voor deze dag\""}>Per kwartier</button>
         <span style="flex:1"></span><button class="btn" id="csvh">CSV per uur</button><button class="btn" id="csvq" ${quarters.length ? "" : "disabled"}>CSV per kwartier</button></div>
       ${this._legend(meters)}<div class="chart" id="cday"></div>
       <h3>Per fase</h3>
-      <div class="bar">${meters.map((m) => `<button class="btn ${this._phMeter === m.id ? "active" : ""}" data-phm="${esc(m.id)}">${esc(m.name)}</button>`).join("")}
+      <div class="bar">${meters.map((m) => `<button class="btn ${this._phMeter === m.id ? "active" : ""}" data-phm="${esc(m.id)}">${esc(this._short(m.id))}</button>`).join("")}
         <span style="width:12px"></span>${[["power", "Vermogen"], ["current", "Stroom"], ["voltage", "Spanning"]].map(([k, l]) => `<button class="btn ${this._phKind === k ? "active" : ""}" data-phk="${k}">${l}</button>`).join("")}</div>
       <div class="legend"><span><i class="sw" style="background:${c[0]}"></i>L1</span><span><i class="sw" style="background:${c[1]}"></i>L2</span><span><i class="sw" style="background:${c[2]}"></i>L3</span></div>
       <div class="chart" id="cph"></div><div class="scroll" id="phtab"></div>
@@ -722,10 +782,10 @@ class BtechnicsEnergieCard extends HTMLElement {
         return [d, `${f.time(q.ts)}-${f.time(q.ts + 900)}`, ...meters.map((m) => csvNum(q.meters[m.id])), csvNum(t), csvNum(t * 4)]; })]));
     // tabel per uur
     const ht = body.querySelector("#htab");
-    ht.innerHTML = hours.length ? `<table><thead><tr><th>Uur</th>${meters.map((m) => `<th class="num">${esc(m.name)}</th>`).join("")}<th class="num">Totaal</th><th class="num">Kost</th></tr></thead><tbody>
+    ht.innerHTML = hours.length ? `<div class="uh">Verbruik in kWh</div><table class="hours"><thead><tr><th>Uur</th>${meters.map((m) => `<th class="num">${esc(this._short(m.id))}</th>`).join("")}<th class="num">Totaal</th><th class="num">Kost</th></tr></thead><tbody>
       ${hours.map((h) => { const t = Object.values(h.meters).reduce((a, b) => a + b, 0);
-        return `<tr><td style="white-space:nowrap">${f.time(h.ts)}<span class="muted"> tot ${f.time(h.ts + 3600)}</span>${h.estimated ? EST_MARK : ""}</td>${meters.map((m) => `<td class="num">${kwh(h.meters[m.id], 2)}</td>`).join("")}<td class="num">${kwh(t, 2)}</td><td class="num">${res.price != null ? eur(t * res.price) : "-"}</td></tr>`; }).join("")}
-      </tbody><tfoot><tr><td>Totaal</td>${meters.map((m) => `<td class="num">${kwh(tot[m.id], 2)}</td>`).join("")}<td class="num">${kwh(total, 2)}</td><td class="num">${eur(cost)}</td></tr></tfoot></table>`
+        return `<tr><td style="white-space:nowrap">${f.time(h.ts)}<span class="muted u"> tot ${f.time(h.ts + 3600)}</span>${h.estimated ? EST_MARK : ""}</td>${meters.map((m) => `<td class="num">${kwh(h.meters[m.id], 2).replace(" kWh", `<span class="u"> kWh</span>`)}</td>`).join("")}<td class="num">${kwh(t, 2).replace(" kWh", `<span class="u"> kWh</span>`)}</td><td class="num">${res.price != null ? eur(t * res.price) : "-"}</td></tr>`; }).join("")}
+      </tbody><tfoot><tr><td>Totaal</td>${meters.map((m) => `<td class="num">${kwh(tot[m.id], 2).replace(" kWh", `<span class="u"> kWh</span>`)}</td>`).join("")}<td class="num">${kwh(total, 2).replace(" kWh", `<span class="u"> kWh</span>`)}</td><td class="num">${eur(cost)}</td></tr></tfoot></table>`
       : `<div class="empty">Geen verbruik gekend voor deze dag.</div>`;
     if (hours.some((h) => h.estimated)) ht.insertAdjacentHTML("beforeend", `<div class="note">${EST_NOTE}</div>`);
     this._drawDay(res);
@@ -765,10 +825,10 @@ class BtechnicsEnergieCard extends HTMLElement {
         return `${s.name}: <b>${p && p[1] != null ? (kind === "power" ? N2 : N1).format(p[1]) : "-"} ${unit}</b>`; }).join("<br>")}`,
     });
     const agg = (rows, i, fn) => { const v = (rows || []).map((r) => r[i]).filter((x) => x != null); return v.length ? fn(...v) : null; };
-    tab.innerHTML = `<table><thead><tr><th>Fase</th><th class="num">Verbruik</th><th class="num">Max vermogen</th><th class="num">Max stroom</th><th class="num">Spanning min</th><th class="num">Spanning max</th></tr></thead><tbody>
+    tab.innerHTML = `<div class="uh">Verbruik in kWh, vermogen in kW, stroom in A, spanning in V</div><table><thead><tr><th>Fase</th><th class="num">Verbruik</th><th class="num">Max vermogen</th><th class="num">Max stroom</th><th class="num">Spanning min</th><th class="num">Spanning max</th></tr></thead><tbody>
       ${["1", "2", "3"].map((p, i) => { const x = ph[p] || {}; const pw = agg(x.power, 2, Math.max), a = agg(x.current, 2, Math.max), vmin = agg(x.voltage, 3, Math.min), vmax = agg(x.voltage, 2, Math.max);
-        return `<tr><td><i class="sw" style="background:${c[i]}"></i> L${p}</td><td class="num">${kwh(x.kwh, 2)}</td><td class="num">${pw != null ? kw(pw / 1000) : "-"}</td>
-          <td class="num">${a != null ? `${N1.format(a)} A` : "-"}</td><td class="num">${vmin != null ? `${N0.format(vmin)} V` : "-"}</td><td class="num">${vmax != null ? `${N0.format(vmax)} V` : "-"}</td></tr>`; }).join("")}
+        return `<tr><td><i class="sw" style="background:${c[i]}"></i> L${p}</td><td class="num">${zonder(kwh(x.kwh, 2))}</td><td class="num">${pw != null ? zonder(kw(pw / 1000)) : "-"}</td>
+          <td class="num">${a != null ? zonder(`${N1.format(a)} A`) : "-"}</td><td class="num">${vmin != null ? zonder(`${N0.format(vmin)} V`) : "-"}</td><td class="num">${vmax != null ? zonder(`${N0.format(vmax)} V`) : "-"}</td></tr>`; }).join("")}
       </tbody></table>`;
   }
 
@@ -829,13 +889,13 @@ class BtechnicsEnergieCard extends HTMLElement {
         <div class="kpi ${peak ? "click" : ""}" ${peak ? `data-day="${f.isoOf(peak.ts)}"` : ""}><div class="l">Hoogste kwartierpiek</div><div class="v">${peak ? kw(peak.kw) : "-"}</div><div class="l">${peak ? esc(f.dateTime(peak.ts)) : ""}</div></div>
       </div>
       ${this._legend(meters)}<div class="chart" id="cper"></div>
-      <div class="scroll"><table><thead><tr><th>${p.group === "month" ? "Maand" : p.group === "week" ? "Week" : "Dag"}</th>${meters.map((m) => `<th class="num">${esc(m.name)}</th>`).join("")}
+      <div class="uh">Verbruik in kWh, piek in kW</div><div class="scroll"><table class="per"><thead><tr><th>${p.group === "month" ? "Maand" : p.group === "week" ? "Week" : "Dag"}</th>${meters.map((m) => `<th class="num">${esc(this._short(m.id))}</th>`).join("")}
         <th class="num">Totaal</th><th class="num">Tarief</th><th class="num">Kost</th><th class="num">Kwartierpiek</th></tr></thead><tbody>
-        ${list.slice().reverse().map((g) => `<tr><td>${p.group === "day" ? `<button class="link" data-day="${g.key}">${label(g)}</button>` : esc(label(g))}${g.est ? EST_MARK : ""}</td>
-          ${meters.map((m) => `<td class="num">${kwh(g.per[m.id], p.group === "day" ? 2 : 1)}</td>`).join("")}<td class="num">${kwh(g.kwh, p.group === "day" ? 2 : 1)}</td>
+        ${list.slice().reverse().map((g) => `<tr><td>${p.group === "day" ? `<button class="link" data-day="${g.key}">${kort(label(g))}</button>` : esc(label(g))}${g.est ? EST_MARK : ""}</td>
+          ${meters.map((m) => `<td class="num">${zonder(kwh(g.per[m.id], p.group === "day" ? 2 : 1))}</td>`).join("")}<td class="num">${zonder(kwh(g.kwh, p.group === "day" ? 2 : 1))}</td>
           <td class="num">${g.prices.size === 1 ? EUR4.format([...g.prices][0]) : g.prices.size ? "meerdere" : "-"}</td><td class="num">${eur(g.cost)}</td>
-          <td class="num">${g.peak ? `<button class="link" data-day="${f.isoOf(g.peak.ts)}" title="${esc(f.dateTime(g.peak.ts))}">${kw(g.peak.kw)}</button>` : "-"}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">Geen gegevens in deze periode.</td></tr>`}
-      </tbody>${list.length ? `<tfoot><tr><td>Totaal</td>${meters.map((m) => `<td class="num">${kwh(list.reduce((s, g) => s + (g.per[m.id] || 0), 0))}</td>`).join("")}<td class="num">${kwh(tot.kwh)}</td><td></td><td class="num">${eur(tot.cost)}</td><td class="num">${peak ? kw(peak.kw) : ""}</td></tr></tfoot>` : ""}</table></div>
+          <td class="num">${g.peak ? `<button class="link" data-day="${f.isoOf(g.peak.ts)}" title="${esc(f.dateTime(g.peak.ts))}">${zonder(kw(g.peak.kw))}</button>` : "-"}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">Geen gegevens in deze periode.</td></tr>`}
+      </tbody>${list.length ? `<tfoot><tr><td>Totaal</td>${meters.map((m) => `<td class="num">${zonder(kwh(list.reduce((s, g) => s + (g.per[m.id] || 0), 0)))}</td>`).join("")}<td class="num">${zonder(kwh(tot.kwh))}</td><td></td><td class="num">${eur(tot.cost)}</td><td class="num">${peak ? zonder(kw(peak.kw)) : ""}</td></tr></tfoot>` : ""}</table></div>
       ${list.some((g) => g.est) ? `<div class="note">${EST_NOTE}</div>` : ""}
       <div class="note">Met Dag opzoeken open je meteen een dag met verbruik en prijs per uur. Gegevens zijn beschikbaar vanaf de eerste dag dat de meters in Home Assistant zaten.</div>`;
     const set = (k, v) => { this._period[k] = v; this._show(); };
@@ -873,16 +933,16 @@ class BtechnicsEnergieCard extends HTMLElement {
       <div class="kpis">
         <div class="kpi ${mp ? "click" : ""}" ${mp ? `data-day="${f.isoOf(mp.ts)}"` : ""}><div class="l">Piek deze maand</div><div class="v">${mp ? kw(mp.kw) : "-"}</div><div class="l">${mp ? esc(f.dateTime(mp.ts)) : "nog geen gegevens"}</div></div>
         <div class="kpi"><div class="l">Facturatiepiek (indicatie)</div><div class="v">${res.billing_peak != null ? kw(res.billing_peak) : "-"}</div><div class="l">gemiddelde van ${Math.min(12, res.months.length)} maand${res.months.length === 1 ? "" : "en"}, minimum 2,5 kW per maand</div></div>
-        <div class="kpi"><div class="l">Kwartiergegevens sinds</div><div class="v" style="font-size:1rem">${res.since ? esc(f.dateTime(res.since)) : "-"}</div></div>
+        <div class="kpi"><div class="l">Kwartiergegevens sinds</div><div class="v" style="font-size: 17px">${res.since ? esc(f.dateTime(res.since)) : "-"}</div></div>
       </div>
       <h3>Maandpiek</h3><div class="chart" id="cpk"></div>
       <div class="scroll"><table><thead><tr><th>Maand</th><th class="num">Maandpiek</th><th>Wanneer</th><th class="num">Telt mee als</th></tr></thead><tbody>
         ${res.months.slice().reverse().map((m) => `<tr><td>${monthLabel(m.month + "-01")}</td><td class="num">${kw(m.kw)}</td>
-          <td><button class="link" data-day="${f.isoOf(m.ts)}">${esc(f.dateTime(m.ts))}</button></td><td class="num">${kw(Math.max(m.kw, 2.5))}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nog geen kwartiergegevens.</td></tr>`}
+          <td><button class="link" data-day="${f.isoOf(m.ts)}">${kort(esc(f.dateTime(m.ts)))}</button></td><td class="num">${kw(Math.max(m.kw, 2.5))}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Nog geen kwartiergegevens.</td></tr>`}
       </tbody></table></div>
       <h3>Hoogste kwartieren deze maand</h3>
-      <div class="scroll"><table><thead><tr><th>Kwartier</th>${meters.map((m) => `<th class="num">${esc(m.name)}</th>`).join("")}<th class="num">Totaal</th></tr></thead><tbody>
-        ${res.top.map((t) => `<tr><td><button class="link" data-day="${f.isoOf(t.ts)}">${esc(f.dateTime(t.ts))} tot ${f.time(t.ts + 900)}</button></td>
+      <div class="scroll"><table><thead><tr><th>Kwartier</th>${meters.map((m) => `<th class="num">${esc(this._short(m.id))}</th>`).join("")}<th class="num">Totaal</th></tr></thead><tbody>
+        ${res.top.map((t) => `<tr><td><button class="link" data-day="${f.isoOf(t.ts)}">${kort(esc(f.dateTime(t.ts)))} tot ${f.time(t.ts + 900)}</button></td>
           ${meters.map((m) => `<td class="num">${kw(t.meters[m.id])}</td>`).join("")}<td class="num">${kw(t.kw)}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">Nog geen kwartiergegevens deze maand.</td></tr>`}
       </tbody></table></div>
       <div class="note">De maandpiek is het hoogste gemiddelde vermogen over een kwartier in die maand, voor alle meters samen (een aansluiting).
@@ -916,7 +976,7 @@ class BtechnicsEnergieCard extends HTMLElement {
     body.innerHTML = `
       <div class="bar"><button class="btn primary" id="evnew">Nieuw evenement</button><span style="flex:1"></span>
         <input type="search" id="evq" placeholder="Zoek evenement of organisator" value="${esc(this._evQ || "")}" style="min-width:220px"></div>
-      <div class="scroll"><table><thead><tr><th>Referentie</th><th>Evenement</th><th>Organisator</th><th>Periode</th><th>Meters</th>
+      <div class="scroll"><table class="ev"><thead><tr><th>Referentie</th><th>Evenement</th><th>Organisator</th><th>Periode</th><th>Meters</th>
         <th class="num">Verbruik</th><th class="num">Bedrag</th><th></th></tr></thead><tbody id="evrows"></tbody></table></div>
       <div class="note">Een evenement is een periode (van datum en uur tot datum en uur) op een of meer meters. Het verbruik wordt per kwartier opgeteld; begin en einde worden afgerond op het volle kwartier. De PDF is een afrekening op naam van TrefpuntFestival vzw met plaats voor handtekeningen.</div>`;
     const draw = () => {
@@ -924,7 +984,7 @@ class BtechnicsEnergieCard extends HTMLElement {
       const list = res.events.filter((e) => !q || `${e.name} ${e.organizer || ""} ${e.number}`.toLowerCase().includes(q));
       body.querySelector("#evrows").innerHTML = list.map((e) => `<tr>
         <td style="white-space:nowrap">${esc(e.number)}</td><td><button class="link" data-ev="${esc(e.id)}">${esc(e.name)}</button></td>
-        <td>${esc(e.organizer || "")}</td><td style="white-space:nowrap">${when(e.start)}<br><span class="muted">tot ${when(e.end)}</span></td>
+        <td>${esc(e.organizer || "")}</td><td style="white-space:nowrap">${when(e.start)} <br><span class="muted">tot ${when(e.end)}</span></td>
         <td>${(e.meters || []).map((m) => esc(names[m] || m)).join(", ")}</td>
         <td class="num">${e.error ? `<span class="error" title="${esc(e.error)}">fout</span>` : e.not_started ? '<span class="muted">nog niet begonnen</span>' : e.total != null ? kwh(e.total, 2) + (e.ongoing ? '<br><span class="muted">loopt nog</span>' : "") : "-"}</td>
         <td class="num">${e.amount != null && !e.error ? eur(e.amount) : "-"}</td>
@@ -1140,7 +1200,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.4.1";
+const CARD_VERSION = "0.5.0";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
