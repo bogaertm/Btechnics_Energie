@@ -111,9 +111,9 @@ const HUISSTIJL = `
   .seg button.on { background: #04212B; color: #fff; }
   .selbar { margin: 0 0 18px; } .meter .p { font-size: 28px; font-weight: 700; }
   .kpis { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-  .live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 352px), 1fr)); gap: 16px; }
-  .ph { font-size: 16px; grid-template-columns: 35px minmax(24px, 1fr) 80px 70px 70px; } .ph.hd { font-size: 14px; }
-  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 80px 74px; }
+  .live { grid-template-columns: repeat(auto-fill, minmax(min(100%, 372px), 1fr)); gap: 16px; }
+  .ph { font-size: 16px; grid-template-columns: 32px minmax(64px, 1fr) 72px 60px 62px; } .ph.hd { font-size: 14px; }
+  .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 72px 66px; }
   .daytitle { font-size: 20px; } .uh { display: none; }
   td button.btn { min-height: 40px; font-size: 15px; padding: 4px 16px; }
   @media (min-width: 641px) { .bar button.btn { min-height: 40px; font-size: 15px; } }
@@ -694,26 +694,29 @@ class BtechnicsEnergieCard extends HTMLElement {
     const st = this._hass.states, c = this._colors;
     const num = (id) => { const s = id && st[id]; const v = s ? Number(s.state) : NaN; return Number.isFinite(v) ? v : null; };
     let total = 0, any = false;
+    // som van de fasen; niet elke fase bekend (meter even weg, bv. na een herstart) = geen waarde
+    const watt = (m) => { const v = ["1", "2", "3"].filter((p) => m.power[p]).map((p) => num(m.power[p])); return v.length && v.every((x) => x != null) ? v.reduce((a, b) => a + b, 0) : null; };
     const cards = this._meters.map((m, i) => {
       const ph = ["1", "2", "3"].map((p) => ({ p, w: num(m.power[p]), a: num(m.current[p]), v: num(m.voltage[p]) }));
-      const w = ph.reduce((s, x) => s + (x.w || 0), 0);
-      if (ph.some((x) => x.w != null)) { total += w; any = true; }
+      const w = watt(m);
+      if (w != null) { total += w; any = true; }
       const maxA = Math.max(16, ...ph.map((x) => x.a || 0));
       const col = c[this._meterIndex(m.id) % c.length];
       return `<div class="meter"><div class="head"><span class="name" title="${esc(m.name)}"><i class="sw" style="background:${col}"></i> ${esc(m.name)}</span>
-        <span class="p">${ph.some((x) => x.w != null) ? kw(w / 1000) : "-"}</span></div>
+        <span class="p">${w != null ? kw(w / 1000) : "-"}</span></div>
         <div class="ph hd"><span>Fase</span><span class="bel">Belasting</span><span class="r">Vermogen</span><span class="r">Stroom</span><span class="r">Spanning</span></div>
         ${ph.map((x) => `<div class="ph"><span class="muted">L${x.p}</span><div class="track" title="${x.a != null ? N1.format(x.a) + " A" : ""}"><div class="fill" style="width:${Math.min(100, ((x.a || 0) / maxA) * 100)}%;background:${col}"></div></div>
           <span class="r">${x.w != null ? `${N2.format(x.w / 1000)} kW` : "-"}</span><span class="r">${x.a != null ? `${N1.format(x.a)} A` : "-"}</span><span class="r">${x.v != null ? `${N0.format(x.v)} V` : "-"}</span></div>`).join("")}
       </div>`;
     }).join("");
     const shown = this._meters.length;
+    const away = this._meters.filter((m) => watt(m) == null).map((m) => this._short(m.id));
     el.innerHTML = cards + (shown > 1 ? `<div class="meter"><div class="head"><span class="name">Totaal nu</span><span class="p">${any ? kw(total / 1000) : "-"}</span></div>
       <div class="ph hd tot"><span></span><span>Meter</span><span class="r">Vermogen</span><span class="r">Aandeel</span></div>
-      ${this._meters.map((m) => { const w = ["1", "2", "3"].reduce((s2, p) => s2 + (num(m.power[p]) || 0), 0);
+      ${this._meters.map((m) => { const w = watt(m);
         return `<div class="ph tot"><span><i class="sw" style="background:${c[this._meterIndex(m.id) % c.length]}"></i></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(m.name)}">${esc(this._short(m.id))}</span>
-          <span class="r">${N2.format(w / 1000)} kW</span><span class="r">${total > 0 ? N0.format((w / total) * 100) + " %" : "-"}</span></div>`; }).join("")}
-      <div class="note">Een kwartier op dit vermogen: ${any ? kwh(total / 4000, 2) : "-"}.</div></div>` : "");
+          <span class="r">${w != null ? `${N2.format(w / 1000)} kW` : "-"}</span><span class="r">${w != null && !away.length && total > 0 ? N0.format((w / total) * 100) + " %" : "-"}</span></div>`; }).join("")}
+      ${away.length ? `<div class="note" role="status">${esc(away.join(" en "))}: even geen gegevens${any ? ", het totaal is zonder deze meter" : ""}.</div>` : `<div class="note">Een kwartier op dit vermogen: ${kwh(total / 4000, 2)}.</div>`}</div>` : "");
   }
 
   /* ---------------- dag ---------------- */
@@ -1210,7 +1213,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.5.2";
+const CARD_VERSION = "0.5.3";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
