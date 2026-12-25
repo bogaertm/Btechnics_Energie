@@ -121,6 +121,7 @@ const HUISSTIJL = `
   td button.btn { min-height: 40px; font-size: 15px; padding: 4px 16px; }
   @media (min-width: 641px) { .bar button.btn { min-height: 40px; font-size: 15px; } }
   .kort { display: none; }
+  @media (max-width: 350px) { .hours td, .hours th { padding: 11px 1px !important; font-size: 14px !important; } .hours th { font-size: 13px !important; font-weight: 500; letter-spacing: -.4px; } .hours .uh { font-size: 13px; } }
   @media (max-width: 384px) { .ph:not(.tot) { column-gap: 4px !important; } .ph.hd .bel { visibility: hidden; }
     .ph.tot { grid-template-columns: 14px minmax(0, 1fr) 70px 60px !important; column-gap: 6px; font-size: 14px !important; }
     ha-card .scroll td, ha-card .scroll th { padding-left: 2px !important; padding-right: 2px !important; font-size: 14px !important; } ha-card .scroll th { white-space: normal !important; } #phtab .lang { display: none; } #phtab .kort { display: inline; } }
@@ -131,6 +132,12 @@ const HUISSTIJL = `
     .ph { grid-template-columns: 38px minmax(16px, 1fr) 70px 56px 61px; font-size: 15px; } .meter { padding: 14px 12px; }
     #daynav #date { flex: 1 1 150px; min-width: 0; } #daynav #tod, #daynav #yes { flex: 1; } .daytitle { width: 100%; margin: 4px 0 0; }
     .hours .u { display: none; } .uh { display: block; font-size: 14px; color: #5D564E; } .hours td, .hours th { padding: 11px 4px; }
+    /* detail van een evenement: per meter een blokje, zodat het bedrag altijd in beeld staat */
+    .erep thead { display: none; } .erep, .erep tbody, .erep tfoot, .erep td { display: block; }
+    .erep tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid #E4DDD2; }
+    .erep td { border: 0; padding: 0; text-align: left; white-space: normal; } .erep td:nth-child(1), .erep td:nth-child(5) { grid-row: 1; font-weight: 700; }
+    .erep td:nth-child(2), .erep td:nth-child(3) { grid-column: 1; color: #5D564E; font-size: 15px; } .erep td:nth-child(2) { grid-row: 2; } .erep td:nth-child(3) { grid-row: 3; }
+    .erep td:nth-child(4), .erep td:nth-child(5) { grid-column: 2; text-align: right; } .erep td:nth-child(4) { grid-row: 2; } .erep td[data-l]::before { content: attr(data-l) " "; }
     .ev thead { display: none; } .ev, .ev tbody, .ev td { display: block; }
     .ev tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 14px 0; border-bottom: 1px solid #E4DDD2; } .ev tr:last-child { border: 0; }
     .ev td { border: 0; padding: 0; } .ev td:nth-child(2) { order: -1; font-weight: 700; font-size: 17px; } .ev td:nth-child(7) { order: -1; font-weight: 700; font-size: 17px; }
@@ -1148,9 +1155,9 @@ class BtechnicsEnergieCard extends HTMLElement {
         <div class="kpi"><div class="l">Duur</div><div class="v">${Math.floor(mins / 60)}u${two(mins % 60)}</div><div class="l">afgerond op het ${r.resolution}</div></div>
         <div class="kpi"><div class="l">Kwartierpiek</div><div class="v">${r.peak ? kw(r.peak.kw) : "-"}</div><div class="l">${r.peak ? f.time(r.peak.ts) + " tot " + f.time(r.peak.ts + 900) : ""}</div></div>
       </div>
-      <div class="scroll"><table><thead><tr><th>Meter</th><th class="num">Meterstand begin</th><th class="num">Meterstand einde</th><th class="num">Verbruik</th><th class="num">Bedrag</th></tr></thead><tbody>
+      <div class="scroll"><table class="erep"><thead><tr><th>Meter</th><th class="num">Meterstand begin</th><th class="num">Meterstand einde</th><th class="num">Verbruik</th><th class="num">Bedrag</th></tr></thead><tbody>
         ${meters.map((m) => `<tr><td><i class="sw" style="background:${c[this._meterIndex(m.id) % c.length]}"></i> ${esc(m.name)}</td>
-          <td class="num">${m.begin != null ? kwh(m.begin, 2) : "-"}</td><td class="num">${m.end != null ? kwh(m.end, 2) : "-"}</td>
+          <td class="num" data-l="Meterstand begin">${m.begin != null ? kwh(m.begin, 2) : "-"}</td><td class="num" data-l="Meterstand einde">${m.end != null ? kwh(m.end, 2) : "-"}</td>
           <td class="num">${kwh(m.kwh, 2)}</td><td class="num">${r.price != null ? eur(m.kwh * r.price) : "-"}</td></tr>`).join("")}
       </tbody>${meters.length > 1 ? `<tfoot><tr><td>Totaal</td><td></td><td></td><td class="num">${kwh(r.total, 2)}</td><td class="num">${eur(r.amount)}</td></tr></tfoot>` : ""}</table></div>
       <h3>Verloop per ${r.resolution}</h3>${this._legend(meters)}<div class="chart" id="evchart"></div>
@@ -1216,7 +1223,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.5.4";
+const CARD_VERSION = "0.5.5";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
