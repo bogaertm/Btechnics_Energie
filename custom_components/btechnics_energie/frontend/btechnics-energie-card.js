@@ -88,6 +88,9 @@ const HUISSTIJL = `
   .title { font-size: 26px; margin-bottom: 16px; } h3 { font-size: 20px; }
   table { font-size: 16px; } th { font-size: 14px; font-weight: 700; } td, th { padding: 11px 8px; vertical-align: middle; }
   input, select, textarea { font-size: 16px !important; min-height: 48px; border: 1.5px solid #5D564E !important; border-radius: 14px !important; padding: 8px 14px; background-color: #fff; color: #16130F; }
+  /* Safari op iPhone: een leeg datumveld krimpt anders tot een hokje en een keuzelijst krijgt een grijs vlak */
+  input[type=date] { min-width: 150px; } input[type=datetime-local] { min-width: 200px; } input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em; }
+  select { -webkit-appearance: none !important; appearance: none !important; padding-right: 36px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2316130F' stroke-width='2'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 14px center !important; background-size: 12px 8px !important; }
   input[type=checkbox] { width: 24px; height: 24px; min-height: 0; accent-color: #04212B; vertical-align: middle; }
   button.btn, .share a.btn { min-height: 48px; border-radius: 999px; border: 2px solid #16130F; background: none; color: #16130F; font-size: 16px; font-weight: 700; padding: 6px 20px; }
   button.btn:hover:not(:disabled) { background: #16130F; color: #fff; border-color: #16130F; }
@@ -1072,7 +1075,7 @@ class BtechnicsEnergieCard extends HTMLElement {
           <label>Einde<br><input id="f_end" type="datetime-local" value="${esc((e.end || "").slice(0, 16))}"></label>
           <label>Prijs per kWh (EUR)<br><input id="f_price" type="number" step="0.0001" min="0" max="5" inputmode="decimal" style="width:150px"
             value="${e.price != null ? e.price : ""}" placeholder="${tariff != null ? String(tariff).replace(".", ",") + " (tarief)" : ""}"></label>
-          <span>Meters<br>${meta.meters.map((m) => `<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" class="f_m" value="${esc(m.id)}" ${(e.meters || []).includes(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("")}</span></div>
+          <span>Meters<br>${meta.meters.map((m) => `<label style="display:inline-block;margin-right:12px;white-space:nowrap"><input type="checkbox" class="f_m" value="${esc(m.id)}" ${(e.meters || []).includes(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("")}</span></div>
         <div class="row"><label style="flex:1">Opmerking (komt op de PDF)<br><textarea id="f_note" rows="2" maxlength="2000" style="width:100%;font:inherit;box-sizing:border-box;border:1px solid var(--divider-color);border-radius:8px;padding:8px;background:var(--card-background-color);color:var(--primary-text-color)">${esc(e.note || "")}</textarea></label></div>
         <div class="row"><button class="btn primary" id="evsave">Opslaan</button>
           <button class="btn" id="evpdf" ${isNew ? "disabled title=\"Eerst opslaan\"" : ""}>PDF</button>
@@ -1213,7 +1216,7 @@ class BtechnicsEnergieCard extends HTMLElement {
 }
 
 // Home Assistant laadt deze module soms voor de kaartregistratie klaar is: veilig definieren.
-const CARD_VERSION = "0.5.3";
+const CARD_VERSION = "0.5.4";
 // Een oude kopie van de pagina (service worker) kan eerst een oudere versie van dit script laden
 // (vastgesteld 26/09/2026: v0.2.2 uit de cache voor v0.3.0). Een custom element kan niet opnieuw gedefinieerd
 // worden: de al geregistreerde klasse laten steunen op deze code en bestaande kaarten opnieuw opbouwen.
